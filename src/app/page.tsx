@@ -14,7 +14,7 @@ import {
 export const metadata: Metadata = {
   title: 'Portfolio | Robert Pasdziernik',
   description:
-    'Robert Pasdziernik, a product engineer from Cologne building apps end to end.',
+    'Robert Pasdziernik, a product engineer building apps from start to finish.',
 };
 
 export default async function Main() {

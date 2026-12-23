@@ -4,7 +4,7 @@ github: 'https://github.com/RopFoo'
 linkedIn: 'https://www.linkedin.com/in/robert-pasdziernik/'
 ---
 
-**I am Robert, a product engineer who builds apps end to end.**
+**I'm Robert, a product engineer.**
 
 \
-Interface, backend and everything in between, these days with AI as part of the toolbox. This is a small place where I share some of the stuff I'm working on.
+I like building things from start to finish: the design, the app and the backend behind it.

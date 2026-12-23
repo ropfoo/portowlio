@@ -2,4 +2,4 @@
 title: 'projects'
 ---
 
-Things I build in my spare time. Some are out in the world, most are still growing.
+I love exploring new ideas, approaches and technologies, and these are what came out of it. Some are out in the world, others are still growing.
