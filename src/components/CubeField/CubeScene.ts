@@ -110,6 +110,23 @@ const stagger = (progress: number, delay: number, spread: number) =>
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** Seconds the cubes take from one formation to the next. */
+const MORPH_SECONDS = 1.5;
+const FLIP_SECONDS = 1.1;
+/** Screens per second, faster than this somebody is only passing by. */
+const JUMP_SPEED = 3;
+
+/** Moves with constant speed, the stagger already eases every cube. */
+const approach = (value: number, target: number, step: number) =>
+  value + Math.min(Math.max(target - value, -step), step);
+
+/**
+ * Scrolling only decides when a formation changes, not how far it got.
+ * Otherwise cubes hang in mid-air for as long as somebody scrolls slowly.
+ */
+const isPast = (progress: number, wasPast: boolean, start = 0.5) =>
+  progress > (wasPast ? start - 0.15 : start);
+
 /**
  * One field of cubes that plays every part on the home page: the landscape
  * in the intro, the owl, the wall of screenshots and the landscape again.
@@ -154,12 +171,14 @@ export class CubeScene {
   private gridZ = new Float32Array(COUNT);
   private ridges = new Float32Array(COUNT);
   private delays = new Float32Array(COUNT);
+  /** When a cube leaves for the next formation, roughly from left to right. */
+  private turns = new Float32Array(COUNT);
   private swirls = new Float32Array(COUNT * 3);
   private owlCells: (OwlCell | null)[] = new Array(COUNT).fill(null);
   private wallCells: ({ col: number; row: number } | null)[] = new Array(
     COUNT
   ).fill(null);
-  private orbits = new Uint8Array(COUNT);
+  private spares = new Uint8Array(COUNT);
   private tops = new Float32Array(COUNT);
   private soil: Soil = {
     slope: new Float32Array(COUNT),
@@ -169,6 +188,10 @@ export class CubeScene {
   private plants: Plants;
 
   // Animated state
+  private past = { owl: false, wall: false, end: false };
+  private stop = 0;
+  private scrollY = 0;
+  private scrollSpeed = 0;
   private toOwl = 0;
   private toWall = 0;
   private toEnd = 0;
@@ -521,7 +544,7 @@ export class CubeScene {
       cube,
       x: this.gridX[cube],
       z: this.gridZ[cube],
-      isActor: !!this.owlCells[cube] || this.orbits[cube] === 1,
+      isActor: !!this.owlCells[cube] || this.spares[cube] === 1,
     })).filter(({ z }) => z < 7);
     return new Plants(places);
   }
@@ -552,7 +575,7 @@ export class CubeScene {
       (a, b) => (a % WALL.cols) - (b % WALL.cols)
     );
     const owlByColumn = owl.sort((a, b) => a.x - b.x);
-    // Actors the owl does not need float around it.
+    // Actors the owl does not need stay home until the wall is built.
     const spare = actorCount - owl.length;
     const spareEvery = spare > 0 ? actorCount / spare : Infinity;
 
@@ -566,6 +589,8 @@ export class CubeScene {
       this.gridZ[i] = place.z;
       this.ridges[i] = ridge(place.x, place.z);
       this.delays[i] = random();
+      this.turns[i] =
+        Math.min(order / actorCount, 1) * 0.7 + this.delays[i] * 0.3;
       this.swirls[i * 3] = random() - 0.5;
       this.swirls[i * 3 + 1] = random();
       this.swirls[i * 3 + 2] = random() - 0.5;
@@ -573,11 +598,11 @@ export class CubeScene {
       if (order >= actorCount) return;
       if (order >= nextSpare) {
         nextSpare += spareEvery;
-        this.orbits[i] = 1;
+        this.spares[i] = 1;
       } else if (owlIndex < owlByColumn.length) {
         this.owlCells[i] = owlByColumn[owlIndex++];
       } else {
-        this.orbits[i] = 1;
+        this.spares[i] = 1;
       }
       if (i < WALL_COUNT) {
         this.wallCells[i] = {
@@ -670,17 +695,13 @@ export class CubeScene {
         : (vh * 0.95 - projectsRect.top) / (vh * 0.6);
     }
 
+    // Turns to the next project halfway between two of them.
     let project = 0;
     if (hasWall && steps.length > 1) {
       const centers = steps.map((step) => center(step.getBoundingClientRect()));
-      const next = centers.findIndex((y) => y > vh / 2);
-      if (next === -1) project = steps.length - 1;
-      else if (next > 0) {
-        const [from, to] = [centers[next - 1], centers[next]];
-        // Rest on a project for a while, flip in between.
-        const between = (vh / 2 - from) / (to - from);
-        project = next - 1 + clamp01((between - 0.28) / 0.44);
-      }
+      project = centers.filter(
+        (y, i) => i > 0 && (centers[i - 1] + y) / 2 < vh / 2
+      ).length;
     }
 
     return {
@@ -738,6 +759,54 @@ export class CubeScene {
   private point = new Vector3();
   private eyeSpots = [new Vector2(), new Vector2()];
 
+  private updateMorph(
+    target: ReturnType<CubeScene['readScroll']>,
+    delta: number
+  ) {
+    const { past } = this;
+    const { scrollY, innerHeight } = window;
+    if (delta > 0) {
+      const speed = Math.abs(scrollY - this.scrollY) / innerHeight / delta;
+      this.scrollSpeed = mix(
+        this.scrollSpeed,
+        speed,
+        1 - Math.exp(-delta * 14)
+      );
+    }
+    this.scrollY = scrollY;
+
+    // A jump from the navigation skips the formations it passes.
+    if (this.scrollSpeed < JUMP_SPEED) {
+      // Early, so the slabs are gone before the next title reaches them.
+      past.owl = isPast(target.toOwl, past.owl, 0.3);
+      // Early as well, the link to the projects stops above the first one.
+      past.wall = isPast(target.toWall, past.wall, 0.2);
+      past.end = isPast(target.toEnd, past.end);
+      this.stop = target.project;
+    }
+
+    // With all cubes at home nobody sees which formation comes next.
+    if (this.toOwl === 0 && this.toWall === 0) this.toEnd = +past.end;
+    if (this.toEnd === 1) {
+      this.toWall = +past.wall;
+      this.project = this.stop;
+    }
+
+    const step = delta / MORPH_SECONDS;
+    this.toOwl = approach(this.toOwl, +past.owl, step);
+    this.toWall = approach(this.toWall, +past.wall, step);
+    this.toEnd = approach(this.toEnd, +past.end, step);
+    // Nothing to flip through before the wall is there.
+    if (this.toWall === 0) this.project = this.stop;
+    // Faster when more than one project is skipped.
+    const skipped = Math.abs(this.stop - this.project);
+    this.project = approach(
+      this.project,
+      this.stop,
+      (delta / FLIP_SECONDS) * Math.max(skipped, 1)
+    );
+  }
+
   private render(time: number) {
     const { isStatic } = this.options;
     if (this.startTime < 0) this.startTime = time;
@@ -748,10 +817,7 @@ export class CubeScene {
     const target = this.readScroll();
     const ease = isStatic ? 1 : 1 - Math.exp(-delta * 7);
     if (!isStatic) {
-      this.toOwl = mix(this.toOwl, target.toOwl, ease);
-      this.toWall = mix(this.toWall, target.toWall, ease);
-      this.toEnd = mix(this.toEnd, target.toEnd, ease);
-      this.project = mix(this.project, target.project, ease);
+      this.updateMorph(target, delta);
       this.outro = mix(this.outro, target.outro, ease);
       this.sink = Math.max(this.toOwl * 0.8, this.toWall) * (1 - this.outro);
       if (!target.wallRect) this.sink = this.toOwl * 0.8 * (1 - this.outro);
@@ -793,9 +859,9 @@ export class CubeScene {
     const isResting =
       !!target.wallRect &&
       this.toWall > 0.985 &&
-      target.toEnd < 0.01 &&
+      this.toEnd === 0 &&
       Math.abs(this.project - resting) < 0.015 &&
-      Math.abs(target.project - resting) < 0.015;
+      this.stop === resting;
     this.options.elements.shots.forEach((shot, i) => {
       shot.style.opacity = isResting && i === resting ? '1' : '0';
     });
@@ -843,6 +909,9 @@ export class CubeScene {
     const { cursor, narrow, outro } = this;
     // The intro stays calm, the mountains rise with the first scroll.
     const rise = smooth(this.toOwl * 1.6);
+    // Low and dark next to the owl, they come forward with the projects.
+    const hush =
+      rise * (1 - smooth(this.toWall)) * (1 - smooth(this.toEnd)) * (1 - outro);
 
     const blink = this.blinkAt(time);
     const lookX = this.easedPointer.x * 1.1;
@@ -866,7 +935,7 @@ export class CubeScene {
       const back = smooth((-gz - 4) / 18);
       const calm = back * 0.45;
       const mask = mix(
-        mix(calm, mix(right, back * 0.8, narrow), rise),
+        mix(calm, mix(right * (1 - hush * 0.62), back * 0.8, narrow), rise),
         both,
         outro
       );
@@ -964,7 +1033,11 @@ export class CubeScene {
       const shade = mix(
         mix(
           0.014 + back * 0.16,
-          mix(0.012 + right * right * 0.98, 0.02 + back * 0.4, narrow),
+          mix(
+            0.012 + right * right * mix(0.98, 0.16, hush),
+            0.02 + back * 0.4,
+            narrow
+          ),
           rise
         ),
         0.02 + both * 0.9,
@@ -1005,55 +1078,41 @@ export class CubeScene {
       let shine = glow * 0.35;
       const wallCell = this.wallCells[i];
       const owlCell = this.owlCells[i];
-      const isActor = !!owlCell || this.orbits[i] === 1;
+      const isActor = !!owlCell || this.spares[i] === 1;
 
       if (isActor && this.toOwl > 0) {
-        const inOwl = stagger(this.toOwl, delay, 0.8);
-        const inWall = wallCell ? stagger(this.toWall, delay, 0.9) : 0;
+        const turn = this.turns[i];
+        const inOwl = owlCell ? stagger(this.toOwl, turn, 1.2) : 0;
+        const inWall = wallCell ? stagger(this.toWall, turn, 1.2) : 0;
         const leaving = wallCell || this.toEnd > 0 ? this.toEnd : this.toWall;
-        const atEnd = stagger(leaving, 1 - delay, 0.9);
+        const atEnd = stagger(leaving, turn, 1.2);
         const homeX = position.x;
         const homeY = position.y;
         const homeZ = position.z;
         const homeHeight = scale.y;
 
         // --- Owl ---
-        let ox: number;
-        let oy: number;
-        let oz: number;
-        let ow = owlFrame.cell * 0.93;
-        let oh = ow;
-        let od = ow;
         if (owlCell) {
-          ox = owlCell.x;
-          oy = owlCell.y;
-          oz = owlCell.depth / 2;
-          od = ow * owlCell.depth;
+          const size = owlFrame.cell * 0.93;
+          let ox = owlCell.x;
+          let oy = owlCell.y;
+          let height = size;
           if (owlCell.isPupil) {
             const open = 1 - blink * 0.9;
             ox += lookX;
             oy += lookY - owlCell.pupilY * (1 - open);
-            oh *= open;
+            height *= open;
             color.lerp(JEANS, inOwl * (1 - inWall));
             shine = Math.max(shine, inOwl * (1 - inWall) * (1 - atEnd) * 0.12);
           } else {
             color.lerp(SNOWOWL, inOwl);
           }
-        } else {
-          const angle = delay * Math.PI * 2 + time * 0.12;
-          const radius = OWL_SIZE.cols * (0.5 + this.swirls[i * 3 + 1] * 0.08);
-          ox = Math.cos(angle) * radius;
-          oy = this.swirls[i * 3] * OWL_SIZE.rows * 1.1;
-          oz = Math.sin(angle) * radius * 0.6;
-          ow *= 0.5;
-          oh = od = ow;
-          color.lerp(SNOWOWL, inOwl);
+          this.moveTo(owlFrame, ox, oy, owlCell.depth / 2, inOwl);
+          scale.x = mix(scale.x, size, inOwl);
+          scale.y = mix(scale.y, height, inOwl);
+          scale.z = mix(scale.z, size * owlCell.depth, inOwl);
+          rotation.slerp(owlFrame.rotation, inOwl);
         }
-        this.moveTo(owlFrame, ox, oy, oz, inOwl);
-        scale.x = mix(scale.x, ow, inOwl);
-        scale.y = mix(scale.y, oh, inOwl);
-        scale.z = mix(scale.z, od, inOwl);
-        rotation.slerp(owlFrame.rotation, inOwl);
 
         // --- Wall of screenshots ---
         if (wallCell && inWall > 0) {
@@ -1095,8 +1154,7 @@ export class CubeScene {
           color.lerp(land, atEnd);
         }
 
-        // Tumble along a curve while travelling, rest at both ends.
-        this.tumble(i, inOwl, inWall, atEnd);
+        this.travel(i, inOwl, inWall, atEnd);
       }
 
       this.matrix.compose(position, rotation, scale);
@@ -1112,7 +1170,8 @@ export class CubeScene {
   private away(i: number) {
     const leaving =
       this.wallCells[i] || this.toEnd > 0 ? this.toEnd : this.toWall;
-    return smooth(this.toOwl * 2) * (1 - smooth(leaving));
+    const left = this.owlCells[i] ? this.toOwl : this.toWall;
+    return smooth(left * 2) * (1 - smooth(leaving));
   }
 
   private landColor = new Color();
@@ -1140,17 +1199,17 @@ export class CubeScene {
     );
   }
 
-  private tumble(i: number, ...moves: number[]) {
-    const [sx, sy, sz] = this.swirls.subarray(i * 3, i * 3 + 3);
-    for (const move of moves) {
-      if (move <= 0 || move >= 1) continue;
-      const arc = Math.sin(move * Math.PI);
-      this.position.x += sx * arc * 4;
-      this.position.y += sy * arc * 2;
-      this.position.z += sz * arc * 3;
-      this.axis.set(sx, sy - 0.5, sz).normalize();
-      this.spin.setFromAxisAngle(this.axis, move * Math.PI * 2);
-      this.rotation.multiply(this.spin);
-    }
+  /** Small and on a slight curve while travelling, so the page stays calm. */
+  private travel(i: number, inOwl: number, inWall: number, atEnd: number) {
+    // A later move hides the ones before it.
+    const arc = Math.max(
+      Math.sin(inOwl * Math.PI) * (1 - inWall) * (1 - atEnd),
+      Math.sin(inWall * Math.PI) * (1 - atEnd),
+      Math.sin(atEnd * Math.PI)
+    );
+    this.position.x += this.swirls[i * 3] * arc;
+    this.position.y += this.swirls[i * 3 + 1] * arc;
+    this.position.z += this.swirls[i * 3 + 2] * arc;
+    this.scale.multiplyScalar(1 - arc * 0.7);
   }
 }
