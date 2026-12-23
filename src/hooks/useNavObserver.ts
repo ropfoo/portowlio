@@ -1,21 +1,23 @@
 import { usePathname } from 'next/navigation';
-import * as React from 'react';
+import { useSyncExternalStore } from 'react';
+
+/** Part of the first screen that has to be scrolled away. */
+const THRESHOLD = 0.8;
+
+const subscribe = (onChange: () => void) => {
+  window.addEventListener('scroll', onChange, { passive: true });
+  window.addEventListener('resize', onChange);
+  return () => {
+    window.removeEventListener('scroll', onChange);
+    window.removeEventListener('resize', onChange);
+  };
+};
+const isPastIntro = () => window.scrollY > window.innerHeight * THRESHOLD;
 
 /** Shows the navigation on subpages, and on the home page once the intro is scrolled past. */
-export function useNavObserver(threshold = 0.8) {
+export function useNavObserver() {
   const isHome = usePathname() === '/';
-  const [isPastIntro, setIsPastIntro] = React.useState(false);
+  const isPast = useSyncExternalStore(subscribe, isPastIntro, () => false);
 
-  React.useEffect(() => {
-    if (!isHome) return;
-
-    const update = () =>
-      setIsPastIntro(window.scrollY > window.innerHeight * threshold);
-
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
-  }, [threshold, isHome]);
-
-  return { showNavigation: !isHome || isPastIntro };
+  return { showNavigation: !isHome || isPast };
 }

@@ -30,7 +30,7 @@ export default async function Main() {
 
   return (
     <>
-      <CubeField images={featuredProjects.map(({ image }) => image)} />
+      <CubeField />
       <div className='relative'>
         <IntroSection sectionData={intro} />
         <AboutSection id='about' sectionData={about} />

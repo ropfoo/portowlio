@@ -14,6 +14,7 @@ export default function ProjectStep({ project }: ProjectStepProps) {
     <article
       data-cubes-step
       data-cubes-accent={project.accent}
+      data-cubes-image={project.image}
       className='mb-24 flex flex-col justify-center story:mb-0 story:min-h-svh'
     >
       {/* Kept for screen readers when the cubes show the screenshot instead. */}
