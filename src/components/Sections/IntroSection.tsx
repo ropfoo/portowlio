@@ -1,88 +1,75 @@
-'use client';
-
+import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
-import { motion, useScroll, useTransform } from 'framer-motion';
-import { ButtonCTA } from '../Buttons';
+import { LinkCTA } from '../Buttons';
 import { H1Large } from '../Text';
-import { SectionProps } from '../Section';
 import { GithubIcon } from '../icons/Github/GithubIcon';
 import { LinkedinIcon } from '../icons/Linkedin/LinkdedInIcon';
 import { IntroSectionData } from '../../types';
-import MeImage from './Intro/MeImage';
 
-interface IntroSectionProps extends SectionProps {
+interface IntroSectionProps {
   sectionData: IntroSectionData;
 }
 
 export default function IntroSection({ sectionData }: IntroSectionProps) {
-  const { scrollY } = useScroll();
-  const textContentY = useTransform(scrollY, [0, 500], [0, 50]);
-  const linksY = useTransform(scrollY, [0, 2000], [0, 50]);
+  const profiles = [
+    { name: 'GitHub', href: sectionData.githubLink, Icon: GithubIcon },
+    { name: 'LinkedIn', href: sectionData.linkedInLink, Icon: LinkedinIcon },
+  ];
+
+  const links = profiles.map(({ name, href, Icon }) => (
+    <a
+      key={name}
+      className='group'
+      href={href}
+      target='_blank'
+      rel='noreferrer'
+      aria-label={name}
+      data-cubes-icon
+    >
+      {/* On the slab the cubes build the icon, see Slab. */}
+      <span className='block opacity-0 transition-transform duration-300 group-hover:scale-125 no-cubes:opacity-100'>
+        <Icon size={36} />
+      </span>
+    </a>
+  ));
 
   return (
-    <section className='flex h-screen flex-col justify-center'>
-      <div className='flex flex-row justify-between'>
-        <motion.div
-          style={{
-            y: textContentY,
-          }}
-          className='flex flex-col justify-between'
-        >
-          <div>
-            <div className='mb-16 md:mb-36 xl:mb-52'>
-              <H1Large>{sectionData.title}</H1Large>
-            </div>
-            <article className='mb-5 w-10/12 md:w-8/12'>
-              <ReactMarkdown>{sectionData.body}</ReactMarkdown>
-            </article>
-          </div>
+    <section className='flex min-h-svh flex-col justify-between gap-8 pt-12 pb-[9svh] lg:flex-row lg:items-center lg:gap-5 lg:py-10'>
+      <div className='min-w-0'>
+        <div className='mb-14 md:mb-28 lg:mb-36 xl:mb-52'>
+          <H1Large>{sectionData.title}</H1Large>
+        </div>
+        <article className='mb-8 max-w-md text-balance'>
+          <ReactMarkdown>{sectionData.body}</ReactMarkdown>
+        </article>
 
-          <section className='flex flex-col sm:flex-row'>
-            <a className='mb-2 mr-0 sm:mb-0 sm:mr-5' href='#about'>
-              <ButtonCTA title='about me' />
-            </a>
-            <a href='#projects'>
-              <ButtonCTA title='projects' />
-            </a>
-          </section>
-        </motion.div>
-        <div className='ml-2 flex flex-col-reverse items-end md:flex-row'>
-          <motion.div
-            style={{
-              y: linksY,
-            }}
-            className='
-            mt-5
-            flex
-            h-12
-            w-[130px]
-            flex-row 
-            items-center justify-around 
-            rounded-md bg-snowowl 
-            md:mt-0
-            md:h-72 md:w-28
-            md:flex-col
-            md:justify-end
-            md:pb-7 md:pr-0'
-          >
-            <a
-              className='bg-transparent transition-transform duration-300 hover:scale-125 md:mb-5 md:pr-0'
-              href={sectionData.githubLink}
-              target='_blank'
-              rel='noreferrer'
-            >
-              <GithubIcon />
-            </a>
-            <a
-              className='bg-transparent transition-transform duration-300 hover:scale-125'
-              href={sectionData.linkedInLink}
-              target='_blank'
-              rel='noreferrer'
-            >
-              <LinkedinIcon />
-            </a>
-          </motion.div>
-          <MeImage />
+        <div className='flex flex-wrap items-center gap-5'>
+          <LinkCTA href='#about'>about me</LinkCTA>
+          <LinkCTA href='#projects'>projects</LinkCTA>
+        </div>
+      </div>
+
+      {/* With cubes these two only mark where the columns rise, see Slab. */}
+      <div className='flex shrink-0 items-end justify-end gap-4 [--slab:clamp(12rem,calc(100svh-31rem),34rem)] lg:gap-5'>
+        <div
+          data-cubes-slab
+          className='flex h-[max(9rem,calc(var(--slab)*0.55))] w-24 flex-col items-center justify-end gap-5 rounded-md pb-8 text-nightowl lg:h-72 lg:w-28 lg:gap-6 lg:pb-12 no-cubes:bg-snowowl'
+        >
+          {links}
+        </div>
+        <div
+          data-cubes-slab
+          data-cubes-image='/images/rp_team.jpg'
+          className='relative h-(--slab) w-40 md:w-52 lg:h-[500px] lg:w-[150px] xl:h-[511px] xl:w-[200px]'
+        >
+          <Image
+            className='pointer-events-none rounded-md object-cover opacity-0 select-none no-cubes:opacity-100'
+            src='/images/rp_team.jpg'
+            alt='an image of me'
+            sizes='(min-width: 768px) 430px, 330px'
+            fill
+            loading='eager'
+          />
         </div>
       </div>
     </section>

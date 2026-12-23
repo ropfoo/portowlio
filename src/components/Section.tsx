@@ -1,29 +1,26 @@
-import React, { RefObject } from 'react';
+import { PropsWithChildren } from 'react';
+import clsx from 'clsx';
 import { SectionData } from '../types';
 
 export interface SectionProps {
   id?: string;
-  sectionRef?: RefObject<HTMLDivElement>;
   sectionData?: SectionData;
 }
 
-interface MainSectionProps extends SectionProps {
-  customCSS?: string;
+interface MainSectionProps extends PropsWithChildren {
+  id?: string;
+  className?: string;
 }
 
 export const MainSection: React.FC<MainSectionProps> = ({
   children,
-  sectionRef,
   id,
-  customCSS,
-}) => {
-  return (
-    <section
-      id={id}
-      ref={sectionRef}
-      className={`flex flex-col justify-center pb-36 md:pb-72 ${customCSS}`}
-    >
-      {children}
-    </section>
-  );
-};
+  className,
+}) => (
+  <section
+    id={id}
+    className={clsx('flex flex-col justify-center pb-36 md:pb-72', className)}
+  >
+    {children}
+  </section>
+);

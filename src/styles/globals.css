@@ -1,16 +1,49 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
 
-html {
-  scroll-behavior: smooth;
-  @apply bg-nightowl;
+@theme {
+  --color-*: initial;
+  --color-snowowl: #eef3f7;
+  --color-nightowl: #08080a;
+  --color-stoneowl: #262639;
+  --color-mouse: #dde6ed;
+  --color-jeans: #0085ff;
+  --color-jeanslight: #33b4ff;
+  --color-transparent: transparent;
 }
 
-body {
-  @apply bg-nightowl text-snowowl;
+/* Two-column project story: only when the cubes can show the screenshots. */
+@custom-variant story {
+  @media (width >= 64rem) {
+    :root[data-cubes='on'] & {
+      @slot;
+    }
+  }
 }
 
-p {
-  @apply text-sm leading-relaxed md:text-base md:leading-loose;
+/* The cubes can not run: no WebGL or reduced motion. */
+@custom-variant no-cubes (:root[data-cubes='off'] &);
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    @apply bg-nightowl;
+  }
+
+  body {
+    @apply bg-nightowl text-snowowl;
+  }
+
+  p {
+    @apply text-sm leading-relaxed md:text-base md:leading-loose;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-4 outline-jeanslight;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
 }

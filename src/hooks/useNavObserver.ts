@@ -1,37 +1,21 @@
 import { usePathname } from 'next/navigation';
 import * as React from 'react';
 
-type NavObserverParams = {
-  options?: {
-    threshold: number;
-  };
-};
-
-export function useNavObserver(params?: NavObserverParams) {
-  const pathname = usePathname();
-  const isToggleing = pathname === '/';
-  const [showNavigation, setShowNavigation] = React.useState(!isToggleing);
-  const options = params?.options ?? { threshold: 1 };
+/** Shows the navigation on subpages, and on the home page once the intro is scrolled past. */
+export function useNavObserver(threshold = 0.8) {
+  const isHome = usePathname() === '/';
+  const [isPastIntro, setIsPastIntro] = React.useState(false);
 
   React.useEffect(() => {
-    function toggleNavbar() {
-      if (isToggleing) {
-        if (window.pageYOffset > screen.height * options.threshold) {
-          setShowNavigation(true);
-        } else {
-          setShowNavigation(false);
-        }
-      }
-    }
+    if (!isHome) return;
 
-    window.addEventListener('scroll', toggleNavbar);
+    const update = () =>
+      setIsPastIntro(window.scrollY > window.innerHeight * threshold);
 
-    return () => {
-      window.removeEventListener('scroll', toggleNavbar);
-    };
-  }, [options.threshold, isToggleing]);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, [threshold, isHome]);
 
-  return {
-    showNavigation,
-  };
+  return { showNavigation: !isHome || isPastIntro };
 }
