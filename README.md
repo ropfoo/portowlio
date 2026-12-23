@@ -15,4 +15,4 @@ Without WebGL or with reduced motion the page falls back to plain images.
 
 ### Adding a project
 
-Add a markdown file to `src/content/projects`. With `featured: true` and an `image` it gets a spot on the wall, otherwise it is listed below. The image should be 16:10 and show the app itself on a `#eef3f7` background, so it blends into the white slab. Use a new file name when replacing an image, the old one stays cached.
+Add a markdown file to `src/content/projects`. With `featured: true` and an `image` it gets a spot on the wall, otherwise it is listed below. The image should be 16:10 and show the app itself on a `#eef3f7` background, so it blends into the white slab. `accent` sets the colour of the light around it. Use a new file name when replacing an image, the old one stays cached.

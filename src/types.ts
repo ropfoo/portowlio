@@ -11,6 +11,8 @@ export interface ProjectType {
   githubLink?: string;
   image?: string;
   alt?: string;
+  /** Colours the light around the cubes while the project is shown. */
+  accent?: string;
 }
 
 /** A project with a screenshot, shown large on the cube wall. */

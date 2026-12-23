@@ -9,6 +9,7 @@ linkLabel: 'peek at the early build'
 github: 'https://github.com/digitowly/skauz-web'
 image: '/images/projects/skauz-map.webp'
 alt: 'Skauz on a desktop and a phone: a map of Cologne with a search field for species'
+accent: '#ff9d1f'
 ---
 
 A map of the wildlife around you. See what has been spotted nearby, look up species and log your own sightings.

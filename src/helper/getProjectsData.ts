@@ -27,6 +27,7 @@ export async function getProjectsData(): Promise<ProjectType[]> {
         githubLink: data.github,
         image: data.image,
         alt: data.alt,
+        accent: data.accent,
       };
     })
   );

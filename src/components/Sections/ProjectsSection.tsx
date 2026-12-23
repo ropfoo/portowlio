@@ -58,7 +58,7 @@ export default function ProjectsSection({
 
       <div className='mt-24 md:mt-48'>
         <H3>more from the nest</H3>
-        <ul className='mt-8 divide-y divide-nightowl/10 overflow-hidden rounded-md bg-snowowl text-nightowl'>
+        <ul className='mt-8 divide-y divide-snowowl/10 overflow-hidden rounded-md border border-snowowl/10 bg-nightowl/90 backdrop-blur-md'>
           {otherProjects.map((project) => (
             <ProjectRow key={project.id} project={project} />
           ))}

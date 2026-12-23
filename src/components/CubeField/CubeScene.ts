@@ -14,6 +14,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
+  PointLight,
   Quaternion,
   Raycaster,
   Scene,
@@ -24,6 +25,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { Glow } from './Glow';
 import {
   clamp01,
   createRandom,
@@ -35,7 +37,9 @@ import {
   TERRAIN,
   WALL,
 } from './layouts';
+import { Plants, Soil } from './Plants';
 import { Slab } from './Slab';
+import { Stars } from './Stars';
 
 const COUNT = TERRAIN.cols * TERRAIN.rows;
 const WALL_COUNT = WALL.cols * WALL.rows;
@@ -50,6 +54,13 @@ const RIPPLE_SECONDS = 2.6;
 const NIGHTOWL = new Color('#08080a');
 const SNOWOWL = new Color('#eef3f7');
 const JEANS = new Color('#0085ff');
+
+// What the plain cubes turn into, kept dark so the text stays in front.
+const WATER = new Color('#08202f');
+const WATER_CREST = new Color('#2a5068');
+const MOSS = new Color('#2f5240');
+const GRASS = new Color('#3a6b3c');
+const ROCK = new Color('#59616b');
 
 export interface CubeSceneElements {
   /** Each of these becomes a white column in the landscape. */
@@ -109,12 +120,33 @@ export class CubeScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera(35, 1, 0.1, 120);
   private mesh: InstancedMesh<BoxGeometry, MeshStandardMaterial>;
+  private sun = new DirectionalLight('#ffffff', 4.6);
+  private rim = new DirectionalLight('#3d7bff', 1.6);
   private frontLight = new DirectionalLight('#dfeaff', 0);
+  private cursorLight = new PointLight('#0085ff', 0, 14, 1.6);
+  private eyeLight = new PointLight('#0085ff', 0, 16, 1.4);
+  /** Colour of the mood light, every project brings its own. */
+  private accent = JEANS.clone();
+  /** Hangs behind the mountains and turns them into silhouettes. */
+  private horizon = new Glow(this.accent);
+  private stars = new Stars(Math.min(window.devicePixelRatio, 2));
+  private eyes = [new Glow(JEANS, true), new Glow(JEANS, true)];
+  private accents: Color[] = [];
+  /** The white slabs shine on the floor in front of them. */
+  private slabLight = new PointLight('#e6efff', 0, 26, 1.5);
   private reveal: InstancedBufferAttribute;
+  /** How much a cube shines by itself. */
+  private shine: InstancedBufferAttribute;
+  /** Which cubes are part of the lake. */
+  private wet: InstancedBufferAttribute;
   private textures: Texture[] = [];
   private uniforms = {
     uFront: { value: null as Texture | null },
     uBack: { value: null as Texture | null },
+    uFloor: { value: 0 },
+    uGaps: { value: 0 },
+    uAccent: { value: this.accent },
+    uShine: { value: JEANS },
   };
 
   // Per cube data that never changes
@@ -128,6 +160,13 @@ export class CubeScene {
     COUNT
   ).fill(null);
   private orbits = new Uint8Array(COUNT);
+  private tops = new Float32Array(COUNT);
+  private soil: Soil = {
+    slope: new Float32Array(COUNT),
+    meadow: new Float32Array(COUNT),
+    shore: new Float32Array(COUNT),
+  };
+  private plants: Plants;
 
   // Animated state
   private toOwl = 0;
@@ -135,6 +174,8 @@ export class CubeScene {
   private toEnd = 0;
   private sink = 0;
   private outro = 0;
+  /** From plain cubes to a landscape with water, trees and snow. */
+  private world = 0;
   private project = 0;
   private pointer = new Vector2();
   private easedPointer = new Vector2();
@@ -172,9 +213,20 @@ export class CubeScene {
 
     this.reveal = new InstancedBufferAttribute(new Float32Array(COUNT), 1);
     this.reveal.setUsage(DynamicDrawUsage);
+    this.shine = new InstancedBufferAttribute(new Float32Array(COUNT), 1);
+    this.shine.setUsage(DynamicDrawUsage);
+    this.wet = new InstancedBufferAttribute(new Float32Array(COUNT), 1);
+    this.wet.setUsage(DynamicDrawUsage);
     this.mesh = this.createMesh();
     this.scene.add(this.mesh);
     this.assignCubes();
+    this.plants = this.createPlants();
+    this.scene.add(this.plants.mesh);
+    this.accents = options.elements.steps.map(
+      (step) => new Color(step.dataset.cubesAccent || JEANS)
+    );
+    this.scene.add(this.stars.points);
+    [this.horizon, ...this.eyes].forEach(({ mesh }) => this.scene.add(mesh));
     if (!options.isStatic) {
       this.slabs = options.elements.slabs.map(
         (element, i) => new Slab(element, 1.3 + i * 0.25, SNOWOWL)
@@ -205,6 +257,9 @@ export class CubeScene {
     this.mesh.material.dispose();
     this.mesh.dispose();
     this.slabs.forEach((slab) => slab.dispose());
+    this.stars.dispose();
+    this.plants.dispose();
+    [this.horizon, ...this.eyes].forEach((glow) => glow.dispose());
     this.renderer.dispose();
   }
 
@@ -221,20 +276,153 @@ export class CubeScene {
   }
 
   private setupLights() {
-    const sun = new DirectionalLight('#ffffff', 3.1);
-    sun.position.set(-24, 26, 13);
+    const { sun, rim } = this;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -36;
     sun.shadow.camera.right = 36;
     sun.shadow.camera.top = 26;
     sun.shadow.camera.bottom = -26;
-    sun.shadow.camera.far = 90;
+    sun.shadow.camera.far = 110;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
 
-    this.frontLight.position.set(6, 8, 26);
-    this.scene.add(sun, this.frontLight, new AmbientLight('#7f93c4', 0.35));
+    rim.position.set(20, 12, -30);
+    this.frontLight.position.set(-16, 6, 20);
+    this.scene.add(
+      sun,
+      rim,
+      this.frontLight,
+      this.cursorLight,
+      this.eyeLight,
+      this.slabLight,
+      new AmbientLight('#5a6fb0', 0.14)
+    );
+  }
+
+  /** Every part of the page gets its own light. */
+  private updateLights(
+    time: number,
+    elapsed: number,
+    delta: number,
+    { owlRect, wallRect }: { owlRect?: DOMRect; wallRect?: DOMRect }
+  ) {
+    const { sun, rim, cursor, outro, uniforms } = this;
+    const toOwl = smooth(this.toOwl);
+    const atWall = smooth(this.toWall) * (1 - smooth(this.toEnd));
+    const atOwl = toOwl * (1 - smooth(this.toWall)) * (1 - smooth(this.toEnd));
+    const drift = Math.sin(time * 0.12) * 5;
+    const wake = smooth((elapsed - 1.2) / 2.4);
+
+    // From the left at first, for the outro from behind the mountains.
+    sun.position.set(
+      mix(mix(-32, -27, toOwl), 7, outro),
+      mix(mix(11, 16, toOwl), 10, outro),
+      mix(mix(1, 8, toOwl) + drift, -34, outro)
+    );
+    sun.intensity = mix(4.8, 4.6, outro) * smooth(elapsed / 2.2);
+
+    const accent =
+      atWall > 0.3 ? this.accents[Math.round(this.project)] : undefined;
+    this.accent.lerp(accent ?? JEANS, 1 - Math.exp(-delta * 4));
+    rim.color.copy(this.accent);
+    rim.intensity = mix(mix(1.6, 1.9, atWall), 0.3, outro);
+    this.frontLight.intensity = mix(
+      toOwl * (1 - smooth(this.toEnd)) * 0.3,
+      1,
+      outro
+    );
+
+    this.cursorLight.position.set(cursor.x, 3.4 - this.sink * 11, cursor.z);
+    this.cursorLight.intensity = this.hasPointer ? 60 : 0;
+
+    const slab = this.slabs[this.slabs.length - 1];
+    const lit = slab?.group.visible ? 1 - clamp01(this.toOwl / 0.35) : 0;
+    if (slab) {
+      this.slabLight.position.set(slab.spot.x - 1, 4, slab.spot.z + 3);
+    }
+    this.slabLight.intensity = lit * 70 * smooth((elapsed - 1.6) / 1.4);
+
+    // A hint of light between the cubes.
+    uniforms.uFloor.value = -this.sink * 11;
+    uniforms.uGaps.value = wake * (1 - outro * 0.85);
+
+    this.placeHorizon(slab, owlRect, wallRect, toOwl, atWall);
+    this.horizon.strength =
+      wake * mix(mix(mix(0.3, 0.2, toOwl), 0.3, atWall), 0.5, outro);
+
+    this.stars.update(this.camera, time, wake);
+
+    this.lightEyes(time, atOwl);
+  }
+
+  /** Moves the glow behind whatever is on stage. */
+  private placeHorizon(
+    slab: Slab | undefined,
+    owlRect: DOMRect | undefined,
+    wallRect: DOMRect | undefined,
+    toOwl: number,
+    atWall: number
+  ) {
+    const { point, camera, horizon, outro } = this;
+    const { clientWidth, clientHeight } = this.options.canvas;
+    if (slab?.spot.half) {
+      point.set(slab.spot.x, 6, slab.spot.z).project(camera);
+    } else {
+      point.set(0.4, 0.35, 0);
+    }
+    let { x, y } = point;
+    const follow = (rect: DOMRect, t: number) => {
+      const cx = ((rect.left + rect.width / 2) / clientWidth) * 2 - 1;
+      const cy = 1 - ((rect.top + rect.height / 2) / clientHeight) * 2;
+      x = mix(x, cx, t);
+      y = mix(y, Math.min(Math.max(cy, -0.3), 0.6), t);
+    };
+    if (owlRect) follow(owlRect, toOwl);
+    if (wallRect) follow(wallRect, atWall);
+    x = mix(x, 0, outro);
+    y = mix(y, 0.44, outro);
+
+    const distance = 85;
+    const half = Math.tan((camera.fov * Math.PI) / 360) * distance;
+    horizon.mesh.position
+      .set(x * half * camera.aspect, y * half, -distance)
+      .applyMatrix4(camera.matrixWorld);
+    horizon.mesh.quaternion.copy(camera.quaternion);
+    const width = Math.min(half * camera.aspect * 2.1, half * 3.4);
+    horizon.mesh.scale.set(
+      width * mix(1, 1.25, outro),
+      half * mix(2.3, 1.7, outro),
+      1
+    );
+  }
+
+  /** The eyes shine on the face around them. */
+  private lightEyes(time: number, atOwl: number) {
+    const { center, x, y, z, cell } = this.owlFrame;
+    const on = smooth((atOwl - 0.7) / 0.3) * (1 - this.blinkAt(time) * 0.85);
+    this.eyes.forEach((eye, i) => {
+      const spot = this.eyeSpots[i];
+      eye.strength = on * 0.28;
+      eye.mesh.position
+        .copy(center)
+        .addScaledVector(x, (spot.x + this.easedPointer.x * 1.1) * cell)
+        .addScaledVector(y, (spot.y + this.easedPointer.y * 0.8) * cell)
+        .addScaledVector(z, cell * 3);
+      eye.mesh.quaternion.copy(this.owlFrame.rotation);
+      eye.mesh.scale.setScalar(cell * 17);
+    });
+    this.eyeLight.position
+      .copy(center)
+      .addScaledVector(y, this.eyeSpots[0].y * cell)
+      .addScaledVector(z, cell * 7);
+    this.eyeLight.intensity = on * 1;
+  }
+
+  /** Blinks every few seconds. */
+  private blinkAt(time: number) {
+    const phase = time % 4.6;
+    return phase < 0.2 ? Math.sin((phase / 0.2) * Math.PI) : 0;
   }
 
   private createMesh() {
@@ -246,6 +434,8 @@ export class CubeScene {
     }
     geometry.setAttribute('aCell', new InstancedBufferAttribute(cells, 2));
     geometry.setAttribute('aReveal', this.reveal);
+    geometry.setAttribute('aShine', this.shine);
+    geometry.setAttribute('aWet', this.wet);
 
     const material = new MeshStandardMaterial({ roughness: 0.75 });
     material.onBeforeCompile = (shader) => {
@@ -256,6 +446,12 @@ export class CubeScene {
           `#include <common>
           attribute vec2 aCell;
           attribute float aReveal;
+          attribute float aShine;
+          attribute float aWet;
+          varying float vWet;
+          varying float vShine;
+          varying float vUp;
+          varying vec3 vPlace;
           varying vec2 vTile;
           varying float vSide;
           varying float vReveal;`
@@ -265,6 +461,10 @@ export class CubeScene {
           `#include <begin_vertex>
           vSide = normal.z;
           vReveal = aReveal;
+          vShine = aShine;
+          vWet = aWet;
+          vUp = abs(normal.y);
+          vPlace = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
           // The back is seen after a half turn, so it is mirrored.
           vTile = vec2(normal.z < 0.0 ? -position.x : position.x, position.y) + 0.5;
           vTile = (aCell + vTile) / vec2(${WALL.cols}.0, ${WALL.rows}.0);`
@@ -275,13 +475,28 @@ export class CubeScene {
           `#include <common>
           uniform sampler2D uFront;
           uniform sampler2D uBack;
+          varying float vWet;
+          uniform float uFloor;
+          uniform float uGaps;
+          uniform vec3 uAccent;
+          uniform vec3 uShine;
+          varying float vShine;
+          varying float vUp;
+          varying vec3 vPlace;
           varying vec2 vTile;
           varying float vSide;
           varying float vReveal;`
         )
         .replace(
           '#include <opaque_fragment>',
-          `if (abs(vSide) > 0.5 && vReveal > 0.0) {
+          `// Low light would turn the lake into a grey mirror.
+          outgoingLight -= totalSpecular * vWet;
+          if (vUp < 0.5) {
+            float depth = exp(-max(vPlace.y - uFloor, 0.0) * 1.5);
+            outgoingLight += uAccent * depth * uGaps * 0.16 * (1.0 - vWet);
+          }
+          outgoingLight += uShine * vShine;
+          if (abs(vSide) > 0.5 && vReveal > 0.0) {
             vec3 tile = vSide > 0.0
               ? texture2D(uFront, vTile).rgb
               : texture2D(uBack, vTile).rgb;
@@ -301,6 +516,16 @@ export class CubeScene {
     return mesh;
   }
 
+  private createPlants() {
+    const places = Array.from({ length: COUNT }, (_, cube) => ({
+      cube,
+      x: this.gridX[cube],
+      z: this.gridZ[cube],
+      isActor: !!this.owlCells[cube] || this.orbits[cube] === 1,
+    })).filter(({ z }) => z < 7);
+    return new Plants(places);
+  }
+
   /** Decides which cube stands where in the landscape, the owl and the wall. */
   private assignCubes() {
     const random = createRandom(7);
@@ -313,6 +538,11 @@ export class CubeScene {
     })).sort((a, b) => a.order - b.order);
 
     const owl = sampleOwl();
+    this.eyeSpots.forEach((spot, i) => {
+      const pupil = owl.filter((c) => c.isPupil && c.x > 0 === (i === 1));
+      pupil.forEach(({ x, y }) => spot.add(new Vector2(x, y)));
+      spot.divideScalar(pupil.length || 1);
+    });
     const actorCount = Math.max(owl.length, WALL_COUNT);
     // Sorted from left to right the cubes stream over instead of crossing.
     const actors = spots.slice(0, actorCount).sort((a, b) => a.x - b.x);
@@ -505,6 +735,8 @@ export class CubeScene {
   private rotation = new Quaternion();
   private matrix = new Matrix4();
   private color = new Color();
+  private point = new Vector3();
+  private eyeSpots = [new Vector2(), new Vector2()];
 
   private render(time: number) {
     const { isStatic } = this.options;
@@ -523,6 +755,12 @@ export class CubeScene {
       this.outro = mix(this.outro, target.outro, ease);
       this.sink = Math.max(this.toOwl * 0.8, this.toWall) * (1 - this.outro);
       if (!target.wallRect) this.sink = this.toOwl * 0.8 * (1 - this.outro);
+      this.world = Math.max(
+        this.toOwl * 0.45,
+        this.toWall * 0.75,
+        this.toEnd * 0.85,
+        this.outro
+      );
       this.easedPointer.lerp(this.pointer, 1 - Math.exp(-delta * 4));
     }
 
@@ -568,8 +806,6 @@ export class CubeScene {
       this.tilt.identity();
       this.fitFrame(this.wallFrame, target.wallRect, WALL, this.tilt);
     }
-    this.frontLight.intensity =
-      0.1 + smooth(this.toOwl) * (1 - smooth(this.toEnd)) * 1.3;
 
     const page = Math.min(
       Math.floor(this.project),
@@ -589,11 +825,16 @@ export class CubeScene {
         clamp01(this.toOwl / 0.45)
       )
     );
+    this.updateLights(time, elapsed, delta, target);
     this.placeCubes(time, elapsed, this.project - page);
+
+    this.plants.update(time, this.tops, this.soil, smooth(this.outro));
 
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.reveal.needsUpdate = true;
+    this.shine.needsUpdate = true;
+    this.wet.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -603,9 +844,7 @@ export class CubeScene {
     // The intro stays calm, the mountains rise with the first scroll.
     const rise = smooth(this.toOwl * 1.6);
 
-    // Blink every few seconds
-    const blinkPhase = time % 4.6;
-    const blink = blinkPhase < 0.2 ? Math.sin((blinkPhase / 0.2) * Math.PI) : 0;
+    const blink = this.blinkAt(time);
     const lookX = this.easedPointer.x * 1.1;
     const lookY = this.easedPointer.y * 0.8;
 
@@ -618,7 +857,12 @@ export class CubeScene {
       // Calm in the intro, then mountains on the right and quiet on the left
       // where the text is. For the outro they rise on both sides.
       const right = smooth((gx + 3 - gz * 0.1) / 17);
-      const both = smooth((Math.abs(gx) - 7) / 14);
+      // The far shore closes the lake, lower in the middle to keep the glow.
+      const far = smooth((-gz - 19) / 9) * (0.24 + delay * 0.08);
+      const both = Math.max(
+        smooth((Math.abs(gx) - mix(7, 2.6, narrow)) / mix(14, 9, narrow)),
+        far
+      );
       const back = smooth((-gz - 4) / 18);
       const calm = back * 0.45;
       const mask = mix(
@@ -627,6 +871,16 @@ export class CubeScene {
         outro
       );
       let height = 0.35 + this.ridges[i] * (0.7 + mask * 11);
+      const elevation = this.ridges[i] * mask * 11;
+
+      // The real world spreads from the mountains towards the viewer.
+      const distance = clamp01(Math.hypot(gx - 16, gz + 22) / 45);
+      const alive = stagger(this.world, delay * 0.4 + distance * 0.6, 1);
+      const bend =
+        Math.sin(gz * 0.42 + gx * 0.1) * 0.07 + Math.sin(gz * 0.9) * 0.03;
+      const shore =
+        mask + (bend + (this.ridges[i] - 0.5) * 0.08) * clamp01(mask * 14);
+      const water = (1 - smooth((shore - 0.05) / 0.08)) * alive;
       // White steps lead up to the slabs, so they belong to the landscape.
       let step = 0;
       let isCovering = false;
@@ -653,7 +907,16 @@ export class CubeScene {
           ? clamp01(1 - step * 2.5)
           : 1;
       height += step * (isCovering ? 0.2 : 0.5 + delay * 3.6);
-      height += Math.sin(gx * 0.35 + gz * 0.22 - time * 0.9) * 0.16;
+      height +=
+        Math.sin(gx * 0.35 + gz * 0.22 - time * 0.9) * 0.16 * (1 - alive);
+      // Slow swell on the lake, two waves that cross each other.
+      const swell =
+        Math.sin(gx * 0.42 + gz * 0.3 - time * 0.7) * 0.5 +
+        Math.sin(gx * -0.23 + gz * 0.55 - time * 0.5) * 0.5;
+      height = mix(height, 0.5 + swell * 0.13, water);
+      // Closed ground instead of single columns.
+      width = mix(width, 1, alive);
+      const depth = mix(0.9, 1, alive);
       // Slabs lean back a little, cubes inside would stick out at the front.
       if (isInside) height = mix(0.1, height, rise);
 
@@ -684,7 +947,17 @@ export class CubeScene {
       const dropped = (1 - fall * fall) * 24;
 
       position.set(gx, height / 2 + dropped - this.sink * 11, gz);
-      scale.set(width, height, 0.9);
+      scale.set(width, height, depth);
+      this.tops[i] = position.y + height / 2;
+      const ready = smooth((alive - 0.5) * 2);
+      const dry = ready * (1 - water);
+      this.soil.slope[i] =
+        dry *
+        smooth((elevation - 0.5) / 0.8) *
+        (1 - smooth((elevation - 5) / 1.5));
+      this.soil.meadow[i] = dry * dry * (1 - smooth((elevation - 4.5) / 1.5));
+      // A narrow strip where the water meets the land.
+      this.soil.shore[i] = ready * smooth(1 - Math.abs(water - 0.5) * 2.2);
       if (since <= 0) scale.setScalar(0);
       rotation.identity();
 
@@ -697,12 +970,39 @@ export class CubeScene {
         0.02 + both * 0.9,
         outro
       );
-      color
+      const land = this.landColor
         .copy(NIGHTOWL)
-        .lerp(SNOWOWL, Math.min(shade + step * step * 0.95, 1))
-        .lerp(JEANS, glow);
+        .lerp(SNOWOWL, Math.min(shade + step * step * 0.95, 1));
+      if (alive > 0) {
+        const { natural } = this;
+        const ripple =
+          Math.sin(gz * 1.3 + gx * 0.16 - time * 0.6) * 0.45 +
+          swell * 0.4 +
+          (delay - 0.5) * 0.3;
+        const level = elevation + (delay - 0.5) * 1.2;
+        natural
+          .copy(MOSS)
+          .lerp(GRASS, outro * (0.6 + delay * 0.4))
+          .lerp(ROCK, smooth((level - 3.8 - outro) / 2))
+          .lerp(SNOWOWL, smooth((level - 6) / 1.8))
+          .multiplyScalar(0.3 + Math.min(shade, 1) * 0.7 + outro * 0.25)
+          .lerp(WATER, water)
+          .lerp(WATER_CREST, water * smooth(ripple) * 0.45)
+          // The glow of the finale lies on the water, broken by ripples.
+          .lerp(
+            JEANS,
+            water *
+              outro *
+              Math.exp((-gx * gx) / mix(34, 9, narrow)) *
+              smooth((6 - gz) / 24) *
+              (0.12 + smooth(ripple) * 0.3)
+          );
+        land.lerp(natural, alive);
+      }
+      color.copy(land).lerp(JEANS, glow);
 
       let reveal = 0;
+      let shine = glow * 0.35;
       const wallCell = this.wallCells[i];
       const owlCell = this.owlCells[i];
       const isActor = !!owlCell || this.orbits[i] === 1;
@@ -735,6 +1035,7 @@ export class CubeScene {
             oy += lookY - owlCell.pupilY * (1 - open);
             oh *= open;
             color.lerp(JEANS, inOwl * (1 - inWall));
+            shine = Math.max(shine, inOwl * (1 - inWall) * (1 - atEnd) * 0.12);
           } else {
             color.lerp(SNOWOWL, inOwl);
           }
@@ -787,14 +1088,11 @@ export class CubeScene {
           position.x = mix(position.x, homeX, atEnd);
           position.y = mix(position.y, homeY, atEnd);
           position.z = mix(position.z, homeZ, atEnd);
-          scale.x = mix(scale.x, 0.9, atEnd);
+          scale.x = mix(scale.x, width, atEnd);
           scale.y = mix(scale.y, homeHeight, atEnd);
-          scale.z = mix(scale.z, 0.9, atEnd);
+          scale.z = mix(scale.z, depth, atEnd);
           rotation.slerp(this.spin.identity(), atEnd);
-          color.lerp(
-            this.shadeColor.copy(NIGHTOWL).lerp(SNOWOWL, shade),
-            atEnd
-          );
+          color.lerp(land, atEnd);
         }
 
         // Tumble along a curve while travelling, rest at both ends.
@@ -805,10 +1103,20 @@ export class CubeScene {
       this.mesh.setMatrixAt(i, this.matrix);
       this.mesh.setColorAt(i, color);
       this.reveal.setX(i, reveal);
+      this.shine.setX(i, shine);
+      this.wet.setX(i, isActor ? water * (1 - this.away(i)) : water);
     }
   }
 
-  private shadeColor = new Color();
+  /** Actors only count as water while they are home. */
+  private away(i: number) {
+    const leaving =
+      this.wallCells[i] || this.toEnd > 0 ? this.toEnd : this.toWall;
+    return smooth(this.toOwl * 2) * (1 - smooth(leaving));
+  }
+
+  private landColor = new Color();
+  private natural = new Color();
 
   /** Blends the current position towards a cell of a formation. */
   private moveTo(frame: Frame, x: number, y: number, z: number, t: number) {
