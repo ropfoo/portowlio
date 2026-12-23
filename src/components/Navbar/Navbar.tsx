@@ -1,11 +1,11 @@
 'use client';
 
 import clsx from 'clsx';
-import Link from 'next/link';
 import { useNavObserver } from '../../hooks/useNavObserver';
 import { OwlIcon } from '../icons/Owl/OwlIcon';
 import { mainPadding } from '../Layout';
 import NavbarLink from './NavbarLink';
+import SectionLink from './SectionLink';
 
 export default function Navbar() {
   const { showNavigation } = useNavObserver();
@@ -23,13 +23,13 @@ export default function Navbar() {
         mainPadding
       )}
     >
-      <Link href='/#' aria-label='Back to the top'>
+      <SectionLink section='' aria-label='Back to the top'>
         <OwlIcon />
-      </Link>
+      </SectionLink>
       <div className='flex gap-5 sm:gap-10'>
-        <NavbarLink href='/#about'>about me</NavbarLink>
-        <NavbarLink href='/#projects'>projects</NavbarLink>
-        <NavbarLink href='/#contact'>say hi</NavbarLink>
+        <NavbarLink section='about'>about me</NavbarLink>
+        <NavbarLink section='projects'>projects</NavbarLink>
+        <NavbarLink section='contact'>say hi</NavbarLink>
       </div>
     </nav>
   );
