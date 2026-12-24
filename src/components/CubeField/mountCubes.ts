@@ -36,6 +36,7 @@ export function mountCubes(canvas: HTMLCanvasElement) {
           slabs: Array.from(
             document.querySelectorAll<HTMLElement>('[data-cubes-slab]')
           ),
+          intro: anchor('intro'),
           owl: anchor('owl'),
           wall: anchor('wall'),
           projects: anchor('projects'),

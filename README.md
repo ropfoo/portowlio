@@ -9,6 +9,7 @@ One field of cubes plays every part on the home page: landscape, owl, wall of sc
 
 - `src/components/CubeField/CubeScene.ts` moves and draws the cubes
 - `src/components/CubeField/layouts.ts` holds the shapes
+- `src/components/CubeField/Sprouts.ts` grows small plants around the cursor in the intro
 - elements with `data-cubes-anchor` tell the cubes where to go
 
 Without WebGL or with reduced motion the page falls back to plain images.

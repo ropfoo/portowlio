@@ -39,6 +39,7 @@ import {
 } from './layouts';
 import { Plants, Soil } from './Plants';
 import { Slab } from './Slab';
+import { Sprouts } from './Sprouts';
 import { Stars } from './Stars';
 
 const COUNT = TERRAIN.cols * TERRAIN.rows;
@@ -65,6 +66,8 @@ const ROCK = new Color('#59616b');
 export interface CubeSceneElements {
   /** Each of these becomes a white column in the landscape. */
   slabs: HTMLElement[];
+  /** Text of the intro, no plants grow behind it. */
+  intro: HTMLElement | null;
   /** The owl is fitted into this element. */
   owl: HTMLElement | null;
   /** The project wall is fitted into this element. Hidden on small screens. */
@@ -186,6 +189,8 @@ export class CubeScene {
     shore: new Float32Array(COUNT),
   };
   private plants: Plants;
+  /** Grow where the cursor or a tap warms the ground. */
+  private sprouts: Sprouts;
 
   // Animated state
   private past = { owl: false, wall: false, end: false };
@@ -244,7 +249,8 @@ export class CubeScene {
     this.scene.add(this.mesh);
     this.assignCubes();
     this.plants = this.createPlants();
-    this.scene.add(this.plants.mesh);
+    this.sprouts = new Sprouts(this.gridX, this.gridZ);
+    this.scene.add(this.plants.mesh, this.sprouts.mesh);
     this.accents = options.elements.steps.map(
       (step) => new Color(step.dataset.cubesAccent || JEANS)
     );
@@ -282,6 +288,7 @@ export class CubeScene {
     this.slabs.forEach((slab) => slab.dispose());
     this.stars.dispose();
     this.plants.dispose();
+    this.sprouts.dispose();
     [this.horizon, ...this.eyes].forEach((glow) => glow.dispose());
     this.renderer.dispose();
   }
@@ -895,6 +902,7 @@ export class CubeScene {
     this.placeCubes(time, elapsed, this.project - page);
 
     this.plants.update(time, this.tops, this.soil, smooth(this.outro));
+    this.updateSprouts(time, elapsed, delta);
 
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -902,6 +910,45 @@ export class CubeScene {
     this.shine.needsUpdate = true;
     this.wet.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateSprouts(time: number, elapsed: number, delta: number) {
+    const text = this.options.elements.intro?.getBoundingClientRect();
+    const taps = this.ripples.filter(({ start }) => time - start < 1.3);
+    this.sprouts.update({
+      time,
+      delta,
+      warmth: this.hasPointer ? [this.cursor, ...taps] : taps,
+      tops: this.tops,
+      // Only in the intro, later the landscape has its own plants.
+      strength: elapsed < INTRO_SECONDS ? 0 : 1 - smooth(this.toOwl / 0.3),
+      canGrow: (cube) =>
+        !this.slabs.some(({ spot, group }) => {
+          // Keeps the portrait and the links free.
+          const ahead = this.gridZ[cube] - spot.z;
+          const aside = Math.abs(this.gridX[cube] - spot.x) - spot.half;
+          return group.visible && aside < 0.9 && ahead > -4 && ahead < 2;
+        }),
+      headroom: (cube) => (text ? this.headroom(cube, text) : Infinity),
+    });
+  }
+
+  /** How tall something on a cube can get before it covers the text. */
+  private headroom(cube: number, text: DOMRect) {
+    const { point, camera, gridX, gridZ, tops } = this;
+    const { clientWidth, clientHeight } = this.options.canvas;
+    const top = tops[cube];
+    point.set(gridX[cube], top + 1, gridZ[cube]).project(camera);
+    const above = ((1 - point.y) / 2) * clientHeight;
+    point.set(gridX[cube], top, gridZ[cube]).project(camera);
+    const y = ((1 - point.y) / 2) * clientHeight;
+    const x = ((point.x + 1) / 2) * clientWidth;
+
+    const unit = Math.max(y - above, 1);
+    const below = (y - text.bottom) / unit - 0.2;
+    // Leaves also lean sideways.
+    const beside = Math.max(text.left - x, x - text.right) / unit - 0.8;
+    return Math.max(below, beside, 0);
   }
 
   private placeCubes(time: number, elapsed: number, flip: number) {
