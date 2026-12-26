@@ -68,7 +68,7 @@ export default function IntroSection({ sectionData }: IntroSectionProps) {
           <Image
             className='pointer-events-none rounded-md object-cover opacity-0 select-none no-cubes:opacity-100'
             src='/images/rp_team.jpg'
-            alt='an image of me'
+            alt='Robert Pasdziernik'
             sizes='(min-width: 768px) 430px, 330px'
             fill
             loading='eager'

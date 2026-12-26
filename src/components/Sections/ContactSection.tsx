@@ -1,4 +1,5 @@
 import ReactMarkdown from 'react-markdown';
+import { site } from '../../helper/site';
 import { ContactSectionData } from '../../types';
 import { LinkCTA } from '../Buttons';
 import { H1Large } from '../Text';
@@ -25,6 +26,9 @@ export default function ContactSection({
         <ReactMarkdown>{sectionData.body}</ReactMarkdown>
       </div>
       <LinkCTA href={`mailto:${sectionData.email}`}>write me</LinkCTA>
+      <footer className='mt-auto pt-16 pb-8 text-sm text-mouse/80'>
+        © {site.name}
+      </footer>
     </section>
   );
 }

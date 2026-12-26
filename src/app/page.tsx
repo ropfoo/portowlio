@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import CubeField from '../components/CubeField/CubeField';
+import ProfileData from '../components/ProfileData';
 import AboutSection from '../components/Sections/AboutSection';
 import ContactSection from '../components/Sections/ContactSection';
 import IntroSection from '../components/Sections/IntroSection';
@@ -10,11 +11,11 @@ import {
   getIntroSectionData,
   getSectionData,
 } from '../helper/getSectionData';
+import { site } from '../helper/site';
 
 export const metadata: Metadata = {
-  title: 'Portfolio | Robert Pasdziernik',
-  description:
-    'Robert Pasdziernik, a product engineer building apps from start to finish.',
+  title: `${site.name} | ${site.jobTitle}`,
+  description: site.description,
 };
 
 export default async function Main() {
@@ -30,6 +31,7 @@ export default async function Main() {
 
   return (
     <>
+      <ProfileData profiles={[intro.linkedInLink, intro.githubLink]} />
       <CubeField />
       <div className='relative'>
         <IntroSection sectionData={intro} />
