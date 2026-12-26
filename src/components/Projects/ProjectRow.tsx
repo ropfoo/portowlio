@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import { ProjectType } from '../../types';
+import { ExternalIcon } from '../icons/External/ExternalIcon';
 
 interface ProjectRowProps {
   project: ProjectType;
@@ -35,9 +36,9 @@ export default function ProjectRow({ project }: ProjectRowProps) {
       {href && (
         <span
           aria-hidden
-          className='absolute top-5 right-5 text-xl font-bold transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-jeanslight md:static'
+          className='absolute top-6.5 right-5 transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-jeanslight md:static md:mt-1.5'
         >
-          ↗
+          <ExternalIcon />
         </span>
       )}
     </li>
