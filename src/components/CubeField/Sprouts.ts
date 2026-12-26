@@ -69,6 +69,8 @@ export class Sprouts {
   private shapes: Box[][] = [];
   private looks: { shape: number; x: number; z: number; size: number }[];
   private color = new Color();
+  /** Drawn once at the start, or the first plant would halt the page. */
+  private isWarm = false;
 
   constructor(
     private gridX: Float32Array,
@@ -117,7 +119,8 @@ export class Sprouts {
     }
 
     const target = this.mesh.instanceMatrix.array;
-    let isVisible = false;
+    let isVisible = !this.isWarm;
+    this.isWarm = true;
     slots.forEach((plant, slot) => {
       if (!plant) return;
       const first = slot * BOXES * 16;

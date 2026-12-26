@@ -116,6 +116,12 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Seconds the cubes take from one formation to the next. */
 const MORPH_SECONDS = 1.5;
 const FLIP_SECONDS = 1.1;
+/** Highest resolution first, slow devices step down until it runs smoothly. */
+const PIXEL_RATIOS = [1.75, 1.5, 1.25];
+/** Frames that take longer than this on average are too slow. */
+const SLOW_FRAME = 1 / 45;
+/** Seconds a swipe takes to reach the owl on touch screens. */
+const FOLLOW_SECONDS = 0.06;
 /** Screens per second, faster than this somebody is only passing by. */
 const JUMP_SPEED = 3;
 
@@ -182,6 +188,8 @@ export class CubeScene {
     COUNT
   ).fill(null);
   private spares = new Uint8Array(COUNT);
+  /** Too far outside of a narrow screen to be seen, not even its shadow. */
+  private unseen = new Uint8Array(COUNT);
   private tops = new Float32Array(COUNT);
   private soil: Soil = {
     slope: new Float32Array(COUNT),
@@ -197,6 +205,13 @@ export class CubeScene {
   private stop = 0;
   private scrollY = 0;
   private scrollSpeed = 0;
+  /** Trails behind the page, see `followScroll`. */
+  private easedScroll = window.scrollY;
+  private isTouch = window.matchMedia('(pointer: coarse)').matches;
+  private size = { width: 0, height: 0 };
+  private quality = 0;
+  /** Average seconds per frame. */
+  private frameTime = 1 / 60;
   private toOwl = 0;
   private toWall = 0;
   private toEnd = 0;
@@ -661,11 +676,16 @@ export class CubeScene {
     // The canvas is sized in CSS, so the mobile address bar causes no jumps.
     const { clientWidth, clientHeight } = this.options.canvas;
     if (!clientWidth || !clientHeight) return;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    this.renderer.setSize(clientWidth, clientHeight, false);
+    // It still sends resize events, and a new size clears the canvas.
+    const { size } = this;
+    if (size.width === clientWidth && size.height === clientHeight) return;
+    this.size = { width: clientWidth, height: clientHeight };
+    this.applyQuality();
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
     this.narrow = 1 - clamp01((this.camera.aspect - 0.7) / 0.6);
+
+    this.findUnseen();
 
     this.restingCamera.aspect = this.camera.aspect;
     this.restingCamera.updateProjectionMatrix();
@@ -677,6 +697,43 @@ export class CubeScene {
     );
   }
 
+  private applyQuality() {
+    const { width, height } = this.size;
+    const ratio = Math.min(window.devicePixelRatio, PIXEL_RATIOS[this.quality]);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+  }
+
+  /** Lowers the resolution when the device can not keep up. */
+  private watchSpeed(delta: number, elapsed: number) {
+    // Loading the page is slow for other reasons.
+    if (elapsed < INTRO_SECONDS || delta <= 0) return;
+    this.frameTime = mix(this.frameTime, delta, 0.03);
+    if (this.frameTime < SLOW_FRAME) return;
+    if (this.quality === PIXEL_RATIOS.length - 1) return;
+    this.quality++;
+    this.frameTime = 1 / 60;
+    this.applyQuality();
+  }
+
+  /** A phone only shows a narrow strip of the landscape. */
+  private findUnseen() {
+    const slope =
+      Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+    this.matrix.makeScale(0, 0, 0);
+    for (let i = 0; i < COUNT; i++) {
+      const x = this.gridX[i];
+      const isActor = !!this.owlCells[i] || this.spares[i] === 1;
+      const edge = Math.max(34 - this.gridZ[i], 0) * slope;
+      // Wider on the left, where the sun throws long shadows.
+      const isUnseen = !isActor && (x > edge + 8 || x < -edge - 16);
+      this.unseen[i] = +isUnseen;
+      if (!isUnseen) continue;
+      this.mesh.setMatrixAt(i, this.matrix);
+      this.soil.slope[i] = this.soil.meadow[i] = this.soil.shore[i] = 0;
+    }
+  }
+
   private hitGround(pointer: Vector2) {
     this.raycaster.setFromCamera(pointer, this.camera);
     return this.raycaster.ray.intersectPlane(this.ground, new Vector3());
@@ -684,7 +741,8 @@ export class CubeScene {
 
   /** Reads from the page how far each transformation should be. */
   private readScroll() {
-    const { owl, wall, projects, steps, contact } = this.options.elements;
+    const { intro, owl, wall, projects, steps, contact } =
+      this.options.elements;
     const vh = window.innerHeight;
     const center = (rect: DOMRect) => rect.top + rect.height / 2;
 
@@ -712,6 +770,7 @@ export class CubeScene {
     }
 
     return {
+      introRect: intro?.getBoundingClientRect(),
       owlRect,
       wallRect: hasWall ? wallRect : undefined,
       toOwl: owlRect ? clamp01((vh * 1.12 - center(owlRect)) / (vh * 0.6)) : 0,
@@ -724,6 +783,22 @@ export class CubeScene {
         : 0,
       project,
     };
+  }
+
+  /**
+   * Phones scroll the page on their own and tell us a little late and
+   * unevenly. Following softly hides that, otherwise the owl trembles.
+   */
+  private followScroll(rect: DOMRect | undefined, delta: number) {
+    const { scrollY, innerHeight } = window;
+    const behind = scrollY - this.easedScroll;
+    this.easedScroll =
+      !this.isTouch || Math.abs(behind) > innerHeight
+        ? scrollY
+        : this.easedScroll + behind * (1 - Math.exp(-delta / FOLLOW_SECONDS));
+    if (!rect || !this.isTouch) return rect;
+    const top = rect.top + scrollY - this.easedScroll;
+    return new DOMRect(rect.left, top, rect.width, rect.height);
   }
 
   /** Places a formation so that it covers an element on the page. */
@@ -821,10 +896,14 @@ export class CubeScene {
     this.lastTime = time;
     const elapsed = isStatic ? INTRO_SECONDS * 2 : time - this.startTime;
 
+    if (!isStatic) this.watchSpeed(delta, elapsed);
+
+    // Read before anything on the page is moved, so it is laid out only once.
     const target = this.readScroll();
     const ease = isStatic ? 1 : 1 - Math.exp(-delta * 7);
     if (!isStatic) {
       this.updateMorph(target, delta);
+      target.owlRect = this.followScroll(target.owlRect, delta);
       this.outro = mix(this.outro, target.outro, ease);
       this.sink = Math.max(this.toOwl * 0.8, this.toWall) * (1 - this.outro);
       if (!target.wallRect) this.sink = this.toOwl * 0.8 * (1 - this.outro);
@@ -902,7 +981,7 @@ export class CubeScene {
     this.placeCubes(time, elapsed, this.project - page);
 
     this.plants.update(time, this.tops, this.soil, smooth(this.outro));
-    this.updateSprouts(time, elapsed, delta);
+    this.updateSprouts(time, elapsed, delta, target.introRect);
 
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -912,8 +991,12 @@ export class CubeScene {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateSprouts(time: number, elapsed: number, delta: number) {
-    const text = this.options.elements.intro?.getBoundingClientRect();
+  private updateSprouts(
+    time: number,
+    elapsed: number,
+    delta: number,
+    text?: DOMRect
+  ) {
     const taps = this.ripples.filter(({ start }) => time - start < 1.3);
     this.sprouts.update({
       time,
@@ -965,6 +1048,7 @@ export class CubeScene {
     const lookY = this.easedPointer.y * 0.8;
 
     for (let i = 0; i < COUNT; i++) {
+      if (this.unseen[i]) continue;
       const gx = this.gridX[i];
       const gz = this.gridZ[i];
       const delay = this.delays[i];
