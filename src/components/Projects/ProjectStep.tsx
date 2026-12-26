@@ -30,7 +30,7 @@ export default function ProjectStep({ project }: ProjectStepProps) {
       {project.tagline && (
         <p className='mb-4 font-bold text-jeanslight'>{project.tagline}</p>
       )}
-      <div className='mb-6 space-y-3'>
+      <div className='mb-6 space-y-3 [&_a]:underline [&_a]:underline-offset-4 [&_a]:transition-colors [&_a]:hover:text-jeanslight'>
         <ReactMarkdown>{project.description}</ReactMarkdown>
       </div>
       <ProjectTags tags={project.tags} />
