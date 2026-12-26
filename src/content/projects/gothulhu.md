@@ -7,8 +7,8 @@ tags: ['go', 'cli', 'api']
 link: 'https://gothulhu.fly.dev'
 linkLabel: 'summon someone'
 github: 'https://github.com/ropfoo/gothulhu'
-image: '/images/projects/gothulhu-app.webp'
-alt: 'A character sheet made by gothulhu with name, hit points and stats'
+image: '/images/projects/gothulhu-sheet.webp'
+alt: 'Character sheets made by gothulhu on a desktop and a phone, each with a drawn portrait, name and stats'
 accent: '#00a3c4'
 ---
 

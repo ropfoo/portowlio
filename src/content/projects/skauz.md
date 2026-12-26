@@ -7,8 +7,8 @@ tags: ['rust', 'angular', 'typescript', 'web', 'ios', 'android']
 link: 'https://skauz.com'
 linkLabel: 'peek at the early build'
 github: 'https://github.com/digitowly/skauz-web'
-image: '/images/projects/skauz-map.webp'
-alt: 'Skauz on a desktop and a phone: a map of Cologne with a search field for species'
+image: '/images/projects/skauz-field-guide.webp'
+alt: 'Skauz on three phones: the field guide, the page of the tawny owl and a map of Cologne with animals recorded nearby'
 accent: '#ff9d1f'
 ---
 
