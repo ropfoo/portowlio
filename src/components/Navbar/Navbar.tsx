@@ -1,37 +1,36 @@
 'use client';
 
 import clsx from 'clsx';
-import { motion } from 'framer-motion';
-import Link from 'next/link';
 import { useNavObserver } from '../../hooks/useNavObserver';
 import { OwlIcon } from '../icons/Owl/OwlIcon';
 import { mainPadding } from '../Layout';
 import NavbarLink from './NavbarLink';
+import SectionLink from './SectionLink';
 
-export default function Navbar(): JSX.Element {
-  const { showNavigation } = useNavObserver({ options: { threshold: 0.8 } });
+export default function Navbar() {
+  const { showNavigation } = useNavObserver();
 
   return (
-    <motion.nav
-      animate={{
-        y: showNavigation ? 64 : 0,
-      }}
-      transition={{ type: 'tween', duration: 0.35, ease: 'easeInOut' }}
+    <nav
+      inert={!showNavigation}
       className={clsx(
-        'fixed -top-16 z-10 flex w-full items-center justify-between py-5 font-bold',
-        'bg-nightowl/90 backdrop-blur-md backdrop-brightness-200',
+        'fixed top-0 z-10 flex w-full items-center justify-between py-5 font-bold',
+        // Fades out at the bottom, the light behind it would show an edge.
+        'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-bottom-8 before:-z-1',
+        'before:bg-nightowl/80 before:mask-b-from-50% before:backdrop-blur-md',
+        'transition-transform duration-350 ease-in-out motion-reduce:transition-none',
+        !showNavigation && '-translate-y-full',
         mainPadding
       )}
     >
-      <Link href='/#' scroll>
+      <SectionLink section='' aria-label='Back to the top'>
         <OwlIcon />
-      </Link>
-      <div className='flex'>
-        <NavbarLink href='/#about'>about me</NavbarLink>
-        <NavbarLink isLast href='/#projects'>
-          projects
-        </NavbarLink>
+      </SectionLink>
+      <div className='flex gap-5 sm:gap-10'>
+        <NavbarLink section='about'>about me</NavbarLink>
+        <NavbarLink section='projects'>projects</NavbarLink>
+        <NavbarLink section='contact'>say hi</NavbarLink>
       </div>
-    </motion.nav>
+    </nav>
   );
 }

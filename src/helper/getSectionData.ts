@@ -1,6 +1,6 @@
 import { readFile } from 'fs/promises';
 import matter from 'gray-matter';
-import { IntroSectionData, SectionData } from '../types';
+import { ContactSectionData, IntroSectionData, SectionData } from '../types';
 
 export async function getSectionData(
   type: 'about' | 'projects'
@@ -21,6 +21,17 @@ export async function getIntroSectionData(): Promise<IntroSectionData> {
     title: data.title,
     githubLink: data.github,
     linkedInLink: data.linkedIn,
+    body: content,
+  };
+}
+
+export async function getContactSectionData(): Promise<ContactSectionData> {
+  const source = await readFile(`src/content/sections/contact.md`, 'utf8');
+  const { data, content } = matter(source);
+
+  return {
+    title: data.title,
+    email: data.email,
     body: content,
   };
 }

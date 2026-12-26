@@ -1,55 +1,69 @@
-'use client';
-
-import { useMemo, useState } from 'react';
+import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
-import { ProjectType, ToolType } from '../../types';
-import { Article } from '../Article';
+import { FeaturedProjectType, ProjectType } from '../../types';
+import ProjectRow from '../Projects/ProjectRow';
+import ProjectStep from '../Projects/ProjectStep';
 import { MainSection, SectionProps } from '../Section';
-import ProjectCard from '../ProjectCard/ProjectCard';
-import ProjectsFilter from '../ProjectsFilter/ProjectsFilter';
-import { H1 } from '../Text';
+import { H1, H3 } from '../Text';
 
 interface ProjectSectionProps extends SectionProps {
-  projects: ProjectType[];
+  featuredProjects: FeaturedProjectType[];
+  otherProjects: ProjectType[];
 }
 
-const ProjectsSection: React.FC<ProjectSectionProps> = ({
+export default function ProjectsSection({
   id,
-  sectionRef,
-  projects,
+  featuredProjects,
+  otherProjects,
   sectionData,
-}) => {
-  const [filter, setFilter] = useState<ToolType | null>(null);
-
-  const filteredProjects = useMemo(
-    () =>
-      projects.filter((project) => {
-        if (project.public)
-          return filter ? project.toolIds.includes(filter) : true;
-      }),
-    [filter, projects]
-  );
-
+}: ProjectSectionProps) {
   return (
-    <MainSection id={id} sectionRef={sectionRef}>
-      <div className='flex flex-col'>
-        <H1>{sectionData?.title}</H1>
+    <MainSection id={id}>
+      <H1 as='h2'>{sectionData?.title}</H1>
+      {sectionData?.body && (
+        <div className='max-w-md'>
+          <ReactMarkdown>{sectionData.body}</ReactMarkdown>
+        </div>
+      )}
 
-        <Article>
-          {sectionData?.body && (
-            <ReactMarkdown>{sectionData.body}</ReactMarkdown>
-          )}
-        </Article>
-
-        <div className='mt-24'>
-          <ProjectsFilter activeFilter={filter} handleChange={setFilter} />
-          {filteredProjects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
+      <div
+        data-cubes-anchor='projects'
+        className='mt-16 story:mt-0 story:flex story:gap-12 xl:story:-mr-44'
+      >
+        <div className='story:w-5/12'>
+          {featuredProjects.map((project) => (
+            <ProjectStep key={project.id} project={project} />
           ))}
         </div>
+        {/* The cubes build the screenshots here, see CubeField. */}
+        <div className='sticky top-0 hidden h-svh items-center story:flex story:w-7/12'>
+          <div
+            data-cubes-anchor='wall'
+            className='relative aspect-16/10 w-full'
+          >
+            {featuredProjects.map((project) => (
+              <Image
+                key={project.id}
+                data-cubes-shot
+                className='opacity-0 transition-opacity duration-150'
+                src={project.image}
+                alt=''
+                fill
+                sizes='60vw'
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className='mt-24 md:mt-48'>
+        <H3>more from the nest</H3>
+        <ul className='mt-8 divide-y divide-snowowl/10 overflow-hidden rounded-md border border-snowowl/10 bg-nightowl/90 backdrop-blur-md'>
+          {otherProjects.map((project) => (
+            <ProjectRow key={project.id} project={project} />
+          ))}
+        </ul>
       </div>
     </MainSection>
   );
-};
-
-export default ProjectsSection;
+}

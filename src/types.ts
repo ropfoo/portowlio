@@ -1,17 +1,25 @@
-export type ImageSource = {
-  src: string;
-  alt: string;
-};
-
-export type ProjectType = {
+export interface ProjectType {
   id: string;
-  public: boolean;
   title: string;
   description: string;
-  toolIds: ToolType[];
-  carousel: ImageSource[];
+  tags: string[];
+  order: number;
+  featured: boolean;
+  tagline?: string;
+  link?: string;
+  linkLabel?: string;
   githubLink?: string;
-};
+  image?: string;
+  alt?: string;
+  /** Colours the light around the cubes while the project is shown. */
+  accent?: string;
+}
+
+/** A project with a screenshot, shown large on the cube wall. */
+export interface FeaturedProjectType extends ProjectType {
+  featured: true;
+  image: string;
+}
 
 export interface SectionData {
   title: string;
@@ -23,13 +31,6 @@ export interface IntroSectionData extends SectionData {
   linkedInLink: string;
 }
 
-export type ToolType =
-  | 'react'
-  | 'nextjs'
-  | 'gatsby'
-  | 'graphql'
-  | 'firebase'
-  | 'tailwind'
-  | 'flutter'
-  | 'ionic'
-  | 'nodejs';
+export interface ContactSectionData extends SectionData {
+  email: string;
+}

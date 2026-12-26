@@ -1,10 +1,15 @@
 ---
-public: false
 title: 'digitowly'
-tools: ['react', 'gatsby']
-# github: 'https://github.com/ropfoo/langry'
-carousel:
-  [{ src:'/images/projects/tonemato/tonemato_1.png', alt: 'some image' }]
+featured: true
+order: 3
+tagline: 'for digital places.'
+tags: ['astro', 'typescript']
+link: 'https://digitowly.com'
+linkLabel: 'visit the studio'
+github: 'https://github.com/digitowly/digitowly-web'
+image: '/images/projects/digitowly-app.webp'
+alt: 'The digitowly website on a desktop and a phone: large type in front of a painted forest'
+accent: '#4ccb5f'
 ---
 
-Small static corporate site based on gatsby.
+My small independent studio, and the home of Skauz, Rhymate and whatever grows next.

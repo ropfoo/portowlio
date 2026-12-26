@@ -1,37 +1,23 @@
 import { usePathname } from 'next/navigation';
-import * as React from 'react';
+import { useSyncExternalStore } from 'react';
 
-type NavObserverParams = {
-  options?: {
-    threshold: number;
+/** Part of the first screen that has to be scrolled away. */
+const THRESHOLD = 0.8;
+
+const subscribe = (onChange: () => void) => {
+  window.addEventListener('scroll', onChange, { passive: true });
+  window.addEventListener('resize', onChange);
+  return () => {
+    window.removeEventListener('scroll', onChange);
+    window.removeEventListener('resize', onChange);
   };
 };
+const isPastIntro = () => window.scrollY > window.innerHeight * THRESHOLD;
 
-export function useNavObserver(params?: NavObserverParams) {
-  const pathname = usePathname();
-  const isToggleing = pathname === '/';
-  const [showNavigation, setShowNavigation] = React.useState(!isToggleing);
-  const options = params?.options ?? { threshold: 1 };
+/** Shows the navigation on subpages, and on the home page once the intro is scrolled past. */
+export function useNavObserver() {
+  const isHome = usePathname() === '/';
+  const isPast = useSyncExternalStore(subscribe, isPastIntro, () => false);
 
-  React.useEffect(() => {
-    function toggleNavbar() {
-      if (isToggleing) {
-        if (window.pageYOffset > screen.height * options.threshold) {
-          setShowNavigation(true);
-        } else {
-          setShowNavigation(false);
-        }
-      }
-    }
-
-    window.addEventListener('scroll', toggleNavbar);
-
-    return () => {
-      window.removeEventListener('scroll', toggleNavbar);
-    };
-  }, [options.threshold, isToggleing]);
-
-  return {
-    showNavigation,
-  };
+  return { showNavigation: !isHome || isPast };
 }

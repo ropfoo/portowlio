@@ -14,11 +14,13 @@ export default function MainLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang='en' className={montserrat.className}>
+    <html
+      lang='en'
+      data-scroll-behavior='smooth'
+      className={montserrat.className}
+    >
       <body>
-        <Layout>
-          <main>{children}</main>
-        </Layout>
+        <Layout>{children}</Layout>
       </body>
     </html>
   );

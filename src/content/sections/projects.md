@@ -2,6 +2,4 @@
 title: 'projects'
 ---
 
-Here is a collection of my peronsal projects.
-
-Most of these are still work in progress, since I build them in my spare time, but maybe they are still somewhat interesting to look at.
+I love exploring new ideas, approaches and technologies, and these are what came out of it. Some are out in the world, others are still growing.

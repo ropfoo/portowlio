@@ -2,7 +2,10 @@
 title: 'about me'
 ---
 
-I was born in Berlin, moved to NRW to study Visual Computing and Design and am now working as a fontend developer in Cologne.
-Aside from coding, I also enjoy spending my time creating music, trying to be active outside and reading cosmic horror books.
+I was born in Berlin and came to NRW to study Visual Computing and Design. I've been a developer since 2020 and live in Cologne these days.
+
 \
-If you want to find out even more about me than these two sentences do not hesitate to get in touch!
+UX is really important to me, especially in the age of AI. Building something has become easy, making it feel right hasn't.
+
+\
+Most of my projects start away from the desk. Playing guitar led to a songwriting app, hiking to a wildlife map, and too much cosmic horror to a character generator. There might be a pattern here.

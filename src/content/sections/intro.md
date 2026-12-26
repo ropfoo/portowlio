@@ -4,7 +4,7 @@ github: 'https://github.com/RopFoo'
 linkedIn: 'https://www.linkedin.com/in/robert-pasdziernik/'
 ---
 
-**I am Robert, a developer with a focus on the frontend side of life.**
+**I'm Robert, a product engineer.**
 
 \
-This is my portfolio, a small place where I share some of the stuff I'm working on with everyone interested.
+I like building things from start to finish: the design, the app and the backend behind it.
