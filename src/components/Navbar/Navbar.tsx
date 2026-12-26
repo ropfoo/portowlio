@@ -17,7 +17,8 @@ export default function Navbar() {
         'fixed top-0 z-10 flex w-full items-center justify-between py-5 font-bold',
         // Fades out at the bottom, the light behind it would show an edge.
         'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-bottom-8 before:-z-1',
-        'before:bg-nightowl/80 before:mask-b-from-50% before:backdrop-blur-md',
+        // No blur on phones, it would be redone for every frame of the cubes.
+        'before:bg-nightowl/90 before:mask-b-from-50% md:before:bg-nightowl/80 md:before:backdrop-blur-md',
         'transition-transform duration-350 ease-in-out motion-reduce:transition-none',
         !showNavigation && '-translate-y-full',
         mainPadding

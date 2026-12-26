@@ -96,6 +96,8 @@ type Ground = keyof Soil;
 export class Plants {
   mesh: InstancedMesh<BoxGeometry, MeshStandardMaterial>;
   private plants: Plant[];
+  /** Drawn once at the start, or the first plant would halt the page. */
+  private isWarm = false;
   private position = new Vector3();
   private scale = new Vector3();
   private rotation = new Quaternion();
@@ -152,7 +154,8 @@ export class Plants {
 
   /** `tops` and `soil` hold a value for every cube of the landscape. */
   update(time: number, tops: Float32Array, soil: Soil, finale: number) {
-    let isVisible = false;
+    let isVisible = !this.isWarm;
+    this.isWarm = true;
     this.plants.forEach((plant, i) => {
       const { cube, x, z, size, parts, ground, isLate } = plant;
       const grown =
@@ -181,8 +184,10 @@ export class Plants {
         this.mesh.setMatrixAt(i * PARTS + j, this.matrix);
       });
     });
+    if (isVisible || this.mesh.visible) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
     this.mesh.visible = isVisible;
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   dispose() {
