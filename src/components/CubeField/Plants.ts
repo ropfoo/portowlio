@@ -33,34 +33,34 @@ const part = (
 const PARTS = 4;
 
 const PINE = [
-  part(0.18, 0.5, 0, '#3a302b'),
-  part(0.8, 0.55, 0.4, '#285840'),
-  part(0.54, 0.55, 0.9, '#336c4e'),
-  part(0.27, 0.55, 1.4, '#438460'),
+  part(0.1, 0.5, 0, '#2b2d33'),
+  part(0.5, 0.75, 0.35, '#1d4a45'),
+  part(0.34, 0.7, 0.95, '#266058'),
+  part(0.18, 0.65, 1.5, '#35786c'),
 ];
 const LEAFY = [
-  part(0.16, 0.8, 0, '#43372f'),
-  part(0.74, 0.4, 0.6, '#3c6a35'),
-  part(1, 0.5, 0.85, '#487c3e'),
-  part(0.62, 0.3, 1.35, '#5b944a'),
+  part(0.1, 1, 0, '#2f3138'),
+  part(0.5, 0.4, 0.8, '#2f5550'),
+  part(0.68, 0.55, 1.05, '#39655c'),
+  part(0.4, 0.35, 1.6, '#4a7a6d'),
 ];
 const BUSH = [
-  part(0.5, 0.36, 0, '#2f6238', -0.14, 0.1),
-  part(0.42, 0.28, 0, '#3c7740', 0.22, 0.2),
-  part(0.36, 0.42, 0, '#356c3a', 0.14, -0.2),
-  part(0.26, 0.16, 0.36, '#4d8d4a', -0.12, 0.08),
+  part(0.5, 0.36, 0, '#28504c', -0.14, 0.1),
+  part(0.42, 0.28, 0, '#325f58', 0.22, 0.2),
+  part(0.36, 0.42, 0, '#2d5751', 0.14, -0.2),
+  part(0.26, 0.16, 0.36, '#427367', -0.12, 0.08),
 ];
 const FLOWERS = [
-  part(0.4, 0.2, 0, '#35703c', -0.12, 0.08),
-  part(0.28, 0.14, 0, '#437f45', 0.24, -0.12),
+  part(0.4, 0.2, 0, '#2d5751', -0.12, 0.08),
+  part(0.28, 0.14, 0, '#386760', 0.24, -0.12),
   part(0.1, 0.12, 0.2, '#eef3f7', -0.18, 0.14),
-  part(0.1, 0.12, 0.14, '#ffd27a', 0.24, -0.1),
+  part(0.1, 0.12, 0.14, '#bcd9f5', 0.24, -0.1),
 ];
 const REEDS = [
-  part(0.07, 0.85, 0, '#5c7f45', -0.24, 0.12),
-  part(0.07, 0.6, 0, '#6b8f4e', 0.02, 0.28),
-  part(0.07, 1, 0, '#54763f', 0.16, -0.06),
-  part(0.07, 0.7, 0, '#6b8f4e', 0.32, 0.18),
+  part(0.07, 0.85, 0, '#4a6f69', -0.24, 0.12),
+  part(0.07, 0.6, 0, '#587f77', 0.02, 0.28),
+  part(0.07, 1, 0, '#44675f', 0.16, -0.06),
+  part(0.07, 0.7, 0, '#587f77', 0.32, 0.18),
 ];
 
 interface Plant {
@@ -128,13 +128,14 @@ export class Plants {
     return places.flatMap(({ isActor, ...place }) => {
       const { x, z } = place;
       const grove = Math.sin(x * 0.55 + 1) + Math.cos(z * 0.45 + x * 0.12);
-      const chance = 0.1 + Math.max(grove, 0) * 0.16;
+      // Small groups with clearings between them.
+      const chance = 0.02 + Math.max(grove - 0.3, 0) * 0.1;
       const [pick, size, kind] = [random(), random(), random()];
       const plants: Plant[] = [];
       const add = (parts: Part[], ground: Ground, isLate: boolean) =>
         plants.push({
           ...place,
-          size: 0.8 + size * 0.6,
+          size: 0.7 + size * 0.7,
           parts,
           ground,
           isLate: isLate || isActor,
@@ -142,12 +143,12 @@ export class Plants {
         });
 
       if (pick < chance) add(PINE, 'slope', false);
-      else if (pick < chance + 0.16)
-        add(kind < 0.45 ? LEAFY : PINE, 'slope', true);
-      else if (pick < chance + 0.24) add(BUSH, 'meadow', false);
-      else if (pick < chance + 0.48)
+      else if (pick < chance * 1.6 + 0.02)
+        add(kind < 0.2 ? LEAFY : PINE, 'slope', true);
+      else if (pick < chance + 0.14) add(BUSH, 'meadow', false);
+      else if (pick < chance + 0.26)
         add(kind < 0.25 ? FLOWERS : BUSH, 'meadow', true);
-      if (kind > 0.45) add(REEDS, 'shore', true);
+      if (kind > 0.7) add(REEDS, 'shore', true);
       return plants;
     });
   }

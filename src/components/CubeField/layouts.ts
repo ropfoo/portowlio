@@ -57,12 +57,12 @@ function valueNoise(x: number, y: number) {
   return top * (1 - fy) + bottom * fy;
 }
 
-/** Roughly 0..1, with a few sharp ridges. */
+/** Roughly 0..1, long hills that flow into each other. */
 export function ridge(x: number, z: number) {
   const base = valueNoise(x * 0.11 + 7.3, z * 0.11 + 2.1);
   const detail = valueNoise(x * 0.31 + 1.7, z * 0.31 + 9.2);
   const block = hash(x, z);
-  return Math.pow(base, 1.6) * 0.75 + detail * 0.2 + block * 0.14;
+  return Math.pow(base, 1.6) * 0.86 + detail * 0.16 + block * 0.035;
 }
 
 /** Turns the owl logo into cells by rasterising it on a tiny canvas. */
