@@ -49,19 +49,23 @@ const WALL_COUNT = WALL.cols * WALL.rows;
 const FORMATION_DISTANCE = 13;
 /** Thickness of the resting wall in cells. */
 const WALL_DEPTH = 3;
+/** Size of a cube that leaves a fine gap to the next one. */
+const GAP = 0.94;
 const INTRO_SECONDS = 3.4;
 const RIPPLE_SECONDS = 2.6;
 
 const NIGHTOWL = new Color('#08080a');
 const SNOWOWL = new Color('#eef3f7');
 const JEANS = new Color('#0085ff');
+/** Hangs over the lake at the end and separates the shores. */
+const MIST = new Color('#0a2338');
 
 // What the plain cubes turn into, kept dark so the text stays in front.
 const WATER = new Color('#08202f');
 const WATER_CREST = new Color('#2a5068');
-const MOSS = new Color('#2f5240');
-const GRASS = new Color('#3a6b3c');
-const ROCK = new Color('#59616b');
+const MOSS = new Color('#214a47');
+const GRASS = new Color('#265a50');
+const ROCK = new Color('#525e70');
 
 export interface CubeSceneElements {
   /** Each of these becomes a white column in the landscape. */
@@ -144,6 +148,7 @@ const isPast = (progress: number, wasPast: boolean, start = 0.5) =>
 export class CubeScene {
   private renderer: WebGLRenderer;
   private scene = new Scene();
+  private fog = new Fog(NIGHTOWL, 24, 62);
   private camera = new PerspectiveCamera(35, 1, 0.1, 120);
   private mesh: InstancedMesh<BoxGeometry, MeshStandardMaterial>;
   private sun = new DirectionalLight('#ffffff', 4.6);
@@ -251,7 +256,7 @@ export class CubeScene {
     this.renderer.shadowMap.type = PCFShadowMap;
 
     this.scene.background = NIGHTOWL;
-    this.scene.fog = new Fog(NIGHTOWL, 24, 62);
+    this.scene.fog = this.fog;
     this.setupLights();
 
     this.reveal = new InstancedBufferAttribute(new Float32Array(COUNT), 1);
@@ -378,6 +383,10 @@ export class CubeScene {
       outro
     );
 
+    this.fog.color.copy(NIGHTOWL).lerp(MIST, outro);
+    this.fog.near = mix(24, 20, outro);
+    this.fog.far = mix(62, 58, outro);
+
     this.cursorLight.position.set(cursor.x, 3.4 - this.sink * 11, cursor.z);
     this.cursorLight.intensity = this.hasPointer ? 60 : 0;
 
@@ -499,11 +508,28 @@ export class CubeScene {
           varying vec3 vPlace;
           varying vec2 vTile;
           varying float vSide;
-          varying float vReveal;`
+          varying float vReveal;
+          varying vec3 vBox;
+          flat varying vec3 vHalf;
+          flat varying vec3 vFace;
+          flat varying mat3 vAxes;`
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
+          vec3 size = vec3(
+            length(instanceMatrix[0].xyz),
+            length(instanceMatrix[1].xyz),
+            length(instanceMatrix[2].xyz)
+          );
+          vHalf = size * 0.5;
+          vBox = position * size;
+          vFace = normal;
+          vAxes = mat3(viewMatrix * modelMatrix) * mat3(
+            instanceMatrix[0].xyz / max(size.x, 0.0001),
+            instanceMatrix[1].xyz / max(size.y, 0.0001),
+            instanceMatrix[2].xyz / max(size.z, 0.0001)
+          );
           vSide = normal.z;
           vReveal = aReveal;
           vShine = aShine;
@@ -530,7 +556,24 @@ export class CubeScene {
           varying vec3 vPlace;
           varying vec2 vTile;
           varying float vSide;
-          varying float vReveal;`
+          varying float vReveal;
+          varying vec3 vBox;
+          flat varying vec3 vHalf;
+          flat varying vec3 vFace;
+          flat varying mat3 vAxes;`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          // Softens the edges, so they catch a fine line of light. Real round
+          // edges would stretch with the columns and need far more triangles.
+          float bevel = min(0.07, min(vHalf.x, vHalf.z) * 0.3);
+          float pixel = length(fwidth(vBox));
+          vec3 bend = smoothstep(vHalf - bevel, vHalf, abs(vBox)) * sign(vBox);
+          bend *= 1.0 - abs(vFace);
+          // Far away an edge is thinner than a pixel and would flicker.
+          bend *= 1.0 - smoothstep(bevel * 0.5, bevel * 1.5, pixel);
+          normal = normalize(normal + vAxes * bend * 0.55 * (1.0 - vWet));`
         )
         .replace(
           '#include <opaque_fragment>',
@@ -538,7 +581,7 @@ export class CubeScene {
           outgoingLight -= totalSpecular * vWet;
           if (vUp < 0.5) {
             float depth = exp(-max(vPlace.y - uFloor, 0.0) * 1.5);
-            outgoingLight += uAccent * depth * uGaps * 0.16 * (1.0 - vWet);
+            outgoingLight += uAccent * depth * uGaps * 0.07 * (1.0 - vWet);
           }
           outgoingLight += uShine * vShine;
           if (abs(vSide) > 0.5 && vReveal > 0.0) {
@@ -1085,7 +1128,7 @@ export class CubeScene {
       let step = 0;
       let isCovering = false;
       let isInside = false;
-      let width = 0.9;
+      let width = GAP;
       for (const { spot, group } of this.slabs) {
         if (!spot.half || (!group.visible && elapsed > INTRO_SECONDS)) continue;
         const dx = Math.max(Math.abs(gx - spot.x) - spot.half, 0);
@@ -1096,7 +1139,7 @@ export class CubeScene {
         if (dx < 0.6 && behind < 4) isCovering = true;
         if (behind < 0) isCovering = true;
         // No gaps in the first row, the slab would shine through.
-        if (dx < 1 && behind < 0 && behind > -1) width = mix(1, 0.9, rise);
+        if (dx < 1 && behind < 0 && behind > -1) width = mix(1, GAP, rise);
         if (dx < 0.5 && behind > 0 && behind < 3) isInside = true;
       }
       step *= 1 - rise;
@@ -1106,9 +1149,11 @@ export class CubeScene {
         : isCovering
           ? clamp01(1 - step * 2.5)
           : 1;
-      height += step * (isCovering ? 0.2 : 0.5 + delay * 3.6);
+      height += step * (isCovering ? 0.32 : 0.9 + delay * 0.5);
       height +=
-        Math.sin(gx * 0.35 + gz * 0.22 - time * 0.9) * 0.16 * (1 - alive);
+        (Math.sin(gx * 0.24 + gz * 0.16 - time * 0.55) * 0.2 +
+          Math.sin(gx * -0.13 + gz * 0.3 - time * 0.35) * 0.16) *
+        (1 - alive);
       // Slow swell on the lake, two waves that cross each other.
       const swell =
         Math.sin(gx * 0.42 + gz * 0.3 - time * 0.7) * 0.5 +
@@ -1116,7 +1161,7 @@ export class CubeScene {
       height = mix(height, 0.5 + swell * 0.13, water);
       // Closed ground instead of single columns.
       width = mix(width, 1, alive);
-      const depth = mix(0.9, 1, alive);
+      const depth = mix(GAP, 1, alive);
       // Slabs lean back a little, cubes inside would stick out at the front.
       if (isInside) height = mix(0.1, height, rise);
 
@@ -1182,8 +1227,8 @@ export class CubeScene {
         const ripple =
           Math.sin(gz * 1.3 + gx * 0.16 - time * 0.6) * 0.45 +
           swell * 0.4 +
-          (delay - 0.5) * 0.3;
-        const level = elevation + (delay - 0.5) * 1.2;
+          (delay - 0.5) * 0.12;
+        const level = elevation + (delay - 0.5) * 0.5;
         natural
           .copy(MOSS)
           .lerp(GRASS, outro * (0.6 + delay * 0.4))
