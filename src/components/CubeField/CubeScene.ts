@@ -37,9 +37,9 @@ import {
   TERRAIN,
   WALL,
 } from './layouts';
+import { Mist } from './Mist';
 import { Plants, Soil } from './Plants';
 import { Slab } from './Slab';
-import { Sprouts } from './Sprouts';
 import { Stars } from './Stars';
 
 const COUNT = TERRAIN.cols * TERRAIN.rows;
@@ -70,8 +70,6 @@ const ROCK = new Color('#525e70');
 export interface CubeSceneElements {
   /** Each of these becomes a white column in the landscape. */
   slabs: HTMLElement[];
-  /** Text of the intro, no plants grow behind it. */
-  intro: HTMLElement | null;
   /** The owl is fitted into this element. */
   owl: HTMLElement | null;
   /** The project wall is fitted into this element. Hidden on small screens. */
@@ -202,8 +200,7 @@ export class CubeScene {
     shore: new Float32Array(COUNT),
   };
   private plants: Plants;
-  /** Grow where the cursor or a tap warms the ground. */
-  private sprouts: Sprouts;
+  private mist = new Mist();
 
   // Animated state
   private past = { owl: false, wall: false, end: false };
@@ -269,8 +266,7 @@ export class CubeScene {
     this.scene.add(this.mesh);
     this.assignCubes();
     this.plants = this.createPlants();
-    this.sprouts = new Sprouts(this.gridX, this.gridZ);
-    this.scene.add(this.plants.mesh, this.sprouts.mesh);
+    this.scene.add(this.plants.mesh, this.mist.group);
     this.accents = options.elements.steps.map(
       (step) => new Color(step.dataset.cubesAccent || JEANS)
     );
@@ -308,7 +304,7 @@ export class CubeScene {
     this.slabs.forEach((slab) => slab.dispose());
     this.stars.dispose();
     this.plants.dispose();
-    this.sprouts.dispose();
+    this.mist.dispose();
     [this.horizon, ...this.eyes].forEach((glow) => glow.dispose());
     this.renderer.dispose();
   }
@@ -363,6 +359,7 @@ export class CubeScene {
     const atOwl = toOwl * (1 - smooth(this.toWall)) * (1 - smooth(this.toEnd));
     const drift = Math.sin(time * 0.12) * 5;
     const wake = smooth((elapsed - 1.2) / 2.4);
+    const intro = (1 - toOwl) * (1 - outro);
 
     // From the left at first, for the outro from behind the mountains.
     sun.position.set(
@@ -376,16 +373,18 @@ export class CubeScene {
       atWall > 0.3 ? this.accents[Math.round(this.project)] : undefined;
     this.accent.lerp(accent ?? JEANS, 1 - Math.exp(-delta * 4));
     rim.color.copy(this.accent);
-    rim.intensity = mix(mix(1.6, 1.9, atWall), 0.3, outro);
+    rim.intensity = mix(mix(mix(1.6, 1.9, atWall), 0.3, outro), 0.7, intro);
     this.frontLight.intensity = mix(
       toOwl * (1 - smooth(this.toEnd)) * 0.3,
       1,
       outro
     );
 
+    // The first scene gets darker with the distance, only the mist is light.
     this.fog.color.copy(NIGHTOWL).lerp(MIST, outro);
-    this.fog.near = mix(24, 20, outro);
-    this.fog.far = mix(62, 58, outro);
+    this.fog.near = mix(mix(24, 20, outro), 21, intro);
+    this.fog.far = mix(mix(62, 58, outro), 54, intro);
+    this.mist.update(time, wake * intro, -this.sink * 11);
 
     this.cursorLight.position.set(cursor.x, 3.4 - this.sink * 11, cursor.z);
     this.cursorLight.intensity = this.hasPointer ? 60 : 0;
@@ -784,8 +783,7 @@ export class CubeScene {
 
   /** Reads from the page how far each transformation should be. */
   private readScroll() {
-    const { intro, owl, wall, projects, steps, contact } =
-      this.options.elements;
+    const { owl, wall, projects, steps, contact } = this.options.elements;
     const vh = window.innerHeight;
     const center = (rect: DOMRect) => rect.top + rect.height / 2;
 
@@ -813,7 +811,6 @@ export class CubeScene {
     }
 
     return {
-      introRect: intro?.getBoundingClientRect(),
       owlRect,
       wallRect: hasWall ? wallRect : undefined,
       toOwl: owlRect ? clamp01((vh * 1.12 - center(owlRect)) / (vh * 0.6)) : 0,
@@ -1024,7 +1021,6 @@ export class CubeScene {
     this.placeCubes(time, elapsed, this.project - page);
 
     this.plants.update(time, this.tops, this.soil, smooth(this.outro));
-    this.updateSprouts(time, elapsed, delta, target.introRect);
 
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -1032,49 +1028,6 @@ export class CubeScene {
     this.shine.needsUpdate = true;
     this.wet.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
-  }
-
-  private updateSprouts(
-    time: number,
-    elapsed: number,
-    delta: number,
-    text?: DOMRect
-  ) {
-    const taps = this.ripples.filter(({ start }) => time - start < 1.3);
-    this.sprouts.update({
-      time,
-      delta,
-      warmth: this.hasPointer ? [this.cursor, ...taps] : taps,
-      tops: this.tops,
-      // Only in the intro, later the landscape has its own plants.
-      strength: elapsed < INTRO_SECONDS ? 0 : 1 - smooth(this.toOwl / 0.3),
-      canGrow: (cube) =>
-        !this.slabs.some(({ spot, group }) => {
-          // Keeps the portrait and the links free.
-          const ahead = this.gridZ[cube] - spot.z;
-          const aside = Math.abs(this.gridX[cube] - spot.x) - spot.half;
-          return group.visible && aside < 0.9 && ahead > -4 && ahead < 2;
-        }),
-      headroom: (cube) => (text ? this.headroom(cube, text) : Infinity),
-    });
-  }
-
-  /** How tall something on a cube can get before it covers the text. */
-  private headroom(cube: number, text: DOMRect) {
-    const { point, camera, gridX, gridZ, tops } = this;
-    const { clientWidth, clientHeight } = this.options.canvas;
-    const top = tops[cube];
-    point.set(gridX[cube], top + 1, gridZ[cube]).project(camera);
-    const above = ((1 - point.y) / 2) * clientHeight;
-    point.set(gridX[cube], top, gridZ[cube]).project(camera);
-    const y = ((1 - point.y) / 2) * clientHeight;
-    const x = ((point.x + 1) / 2) * clientWidth;
-
-    const unit = Math.max(y - above, 1);
-    const below = (y - text.bottom) / unit - 0.2;
-    // Leaves also lean sideways.
-    const beside = Math.max(text.left - x, x - text.right) / unit - 0.8;
-    return Math.max(below, beside, 0);
   }
 
   private placeCubes(time: number, elapsed: number, flip: number) {
@@ -1108,6 +1061,7 @@ export class CubeScene {
       );
       const back = smooth((-gz - 4) / 18);
       const calm = back * 0.45;
+      const front = smooth((gz + 12) / 22);
       const mask = mix(
         mix(calm, mix(right * (1 - hush * 0.62), back * 0.8, narrow), rise),
         both,
@@ -1208,7 +1162,7 @@ export class CubeScene {
 
       const shade = mix(
         mix(
-          0.014 + back * 0.16,
+          0.012 + front * 0.045,
           mix(
             0.012 + right * right * mix(0.98, 0.16, hush),
             0.02 + back * 0.4,
