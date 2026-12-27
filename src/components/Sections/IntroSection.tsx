@@ -39,10 +39,7 @@ export default function IntroSection({ sectionData }: IntroSectionProps) {
         <div className='mb-14 md:mb-28 lg:mb-36 xl:mb-52'>
           <H1Large>{sectionData.title}</H1Large>
         </div>
-        <article
-          className='mb-8 max-w-md text-balance'
-          data-cubes-anchor='intro'
-        >
+        <article className='mb-8 max-w-md text-balance'>
           <ReactMarkdown>{sectionData.body}</ReactMarkdown>
         </article>
 
