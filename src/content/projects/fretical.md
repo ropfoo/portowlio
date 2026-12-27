@@ -7,7 +7,7 @@ tags: ['vue', 'nuxt', 'typescript']
 link: 'https://ropfoo.github.io/fretical/'
 linkLabel: 'explore the neck'
 github: 'https://github.com/ropfoo/fretical'
-image: '/images/projects/fretical-title.webp'
+image: '/images/projects/fretical-switch.webp'
 alt: 'Fretical on a desktop in light mode and a phone in dark mode, both showing shapes of the A minor 7th chord on a fretboard'
 accent: '#e8415c'
 ---
