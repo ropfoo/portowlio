@@ -9,9 +9,9 @@ import {
 
 /** From the back to the front, so they blend in the right order. */
 const LAYERS = [
-  { z: -29, height: 12, strength: 0.75 },
-  { z: -20, height: 8, strength: 0.6 },
-  { z: -11, height: 5.5, strength: 0.34 },
+  { z: -29, height: 12, strength: 0.92 },
+  { z: -20, height: 8, strength: 0.76 },
+  { z: -11, height: 5.5, strength: 0.45 },
 ];
 const WIDTH = 90;
 
@@ -19,7 +19,7 @@ const WIDTH = 90;
 export class Mist {
   group = new Group();
   private uniforms = {
-    uColor: { value: new Color('#2c4a68') },
+    uColor: { value: new Color('#30506f') },
     uTime: { value: 0 },
     uAmount: { value: 0 },
   };
